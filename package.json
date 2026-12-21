@@ -1,0 +1,8 @@
+{
+  "name": "twiggy-genie",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {"start":"node server.js","dev":"node --watch server.js","eval":"node evals/run.js"},
+  "dependencies": {"@modelcontextprotocol/sdk":"^1.12.1","express":"^5.1.0","cors":"^2.8.5","zod":"^3.25.0"}
+}
