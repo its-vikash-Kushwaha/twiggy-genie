@@ -1,0 +1,77 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+from backend import main
+
+class ApiTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        main.DB_PATH = Path(cls.tmp.name) / 'test.db'
+        cls.client = TestClient(main.app)
+        cls.client.__enter__()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.client.__exit__(None, None, None)
+        cls.tmp.cleanup()
+
+    def token(self, **profile):
+        return self.client.post('/api/eval/token', json=profile).json()['token']
+
+    def headers(self, token): return {'Authorization': 'Bearer '+token}
+
+    def test_auth_and_profile(self):
+        self.assertEqual(self.client.get('/api/cart').status_code, 401)
+        data = {'email':'person@example.com', 'password':'long-password'}
+        self.assertEqual(self.client.post('/api/signup',json=data).status_code,201)
+        self.assertEqual(self.client.post('/api/signup',json=data).status_code,409)
+        self.assertEqual(self.client.post('/api/login',json={**data,'password':'wrong-pass'}).status_code,401)
+        token=self.client.post('/api/login',json=data).json()['token']
+        profile={'city':'Mumbai','diet':'jain','allergens':['peanuts'],'budget':200,'address':'Home'}
+        self.assertEqual(self.client.put('/api/me',json=profile,headers=self.headers(token)).status_code,200)
+        self.assertEqual(self.client.get('/api/me',headers=self.headers(token)).json()['profile']['diet'],'jain')
+
+    def test_search_menu_filters_and_eta(self):
+        token=self.token(city='Bengaluru',diet='veg',latitude=13.04,longitude=77.61)
+        headers=self.headers(token)
+        rows=self.client.get('/api/restaurants',params={'cuisine':'South Indian','max_price':300,'min_rating':4,'max_eta':60},headers=headers).json()
+        self.assertTrue(rows)
+        self.assertTrue(all(r['city']=='Bengaluru' and 'south indian' in r['cuisine'].lower() and r['rating']>=4 and r['eta']<=60 for r in rows))
+        menu=self.client.get('/api/restaurants/R001/menu',headers=headers).json()
+        self.assertEqual(len(menu['dishes']),25)
+        self.assertEqual(menu['dishes'][0]['id'],'D0001')
+        self.assertIsInstance(menu['dishes'][0]['eta'],int)
+        no_location=self.token()
+        self.assertEqual(self.client.get('/api/restaurants?max_eta=30',headers=self.headers(no_location)).status_code,422)
+
+    def test_cart_isolation_and_restrictions(self):
+        a=self.token(diet='veg'); b=self.token(diet='veg',allergens=['peanuts'])
+        ah,bh=self.headers(a),self.headers(b)
+        self.assertEqual(self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0001','qty':2},headers=ah).status_code,200)
+        self.assertEqual(self.client.get('/api/cart',headers=bh).json()['items'],[])
+        self.assertEqual(self.client.put('/api/cart/D0001',json={'qty':0},headers=bh).status_code,404)
+        self.assertEqual(self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0002'},headers=ah).status_code,422)
+        self.assertEqual(self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0001','qty':-1},headers=ah).status_code,422)
+        menu=self.client.get('/api/restaurants/R001/menu',headers=bh).json()
+        blocked=next(d for d in menu['dishes'] if 'peanut' in d['allergens'] and d['veg_type']=='veg')
+        self.assertEqual(self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':blocked['id']},headers=bh).status_code,422)
+        self.assertEqual(self.client.put('/api/cart/D0001',json={'qty':0},headers=ah).json()['total'],0)
+
+    def test_jain_egg_and_closed_restaurant(self):
+        jain=self.token(diet='jain'); egg=self.token(diet='eggetarian')
+        data=json.loads((main.ROOT / 'twiggy_genie_v1' / 'dishes.json').read_text(encoding='utf-8'))
+        restaurants=json.loads((main.ROOT / 'twiggy_genie_v1' / 'restaurants.json').read_text(encoding='utf-8'))
+        open_ids={r['id'] for r in restaurants if r['is_open']}
+        closed_ids={r['id'] for r in restaurants if not r['is_open']}
+        nonjain=next(d for d in data if d['restaurant_id'] in open_ids and d['veg_type']=='veg' and not d['jain_friendly'])
+        meat=next(d for d in data if d['restaurant_id'] in open_ids and d['veg_type']=='nonveg')
+        closed=next(d for d in data if d['restaurant_id'] in closed_ids)
+        for token,dish in [(jain,nonjain),(egg,meat),(egg,closed)]:
+            response=self.client.post('/api/cart',json={'restaurant_id':dish['restaurant_id'],'dish_id':dish['id']},headers=self.headers(token))
+            self.assertEqual(response.status_code,422)
+
+if __name__ == '__main__': unittest.main()

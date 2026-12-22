@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-> Day 1 status: Python/FastAPI and React are the selected stack. The instructions below describe the preserved legacy Node prototype. See docs/day1.md for the current dataset import and tests, and docs/architecture.md for the architecture and remaining work.
+> Day 2: Python/FastAPI and React are the selected stack. See docs/day2.md for current setup, capabilities, and limitations. The instructions below describe the preserved legacy Node prototype.
 
 Run `npm install` then `npm start`; open `http://localhost:3000`.
 
