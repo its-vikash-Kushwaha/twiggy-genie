@@ -5,7 +5,7 @@ import math
 import os
 import secrets
 import sqlite3
-from contextlib import closing
+from contextlib import closing, asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
@@ -37,6 +37,8 @@ def initialize():
         CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, profile TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS cart_items (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, dish_id TEXT NOT NULL REFERENCES dishes(id), quantity INTEGER NOT NULL CHECK(quantity>0 AND quantity<=20), PRIMARY KEY(user_id,dish_id));
+        CREATE TABLE IF NOT EXISTS confirmations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), snapshot TEXT NOT NULL, expires_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), items_json TEXT NOT NULL, total REAL NOT NULL, created_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0);
         ''')
         db.commit()
 
@@ -131,6 +133,7 @@ def me(user=Depends(current_user)):
 def update_profile(profile: Profile, user=Depends(current_user)):
     with closing(connect()) as db, db:
         db.execute('UPDATE users SET profile=? WHERE id=?', (profile.model_dump_json(), user['id']))
+        db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
     return {'id': user['id'], 'email': user['email'], 'profile': profile}
 
 def eligible(profile, dish):
@@ -202,6 +205,7 @@ def add_to_cart(body: CartChange, user=Depends(current_user)):
         quantity = (old['quantity'] if old else 0) + body.qty
         if quantity > 20: raise HTTPException(422, 'Maximum quantity is 20')
         db.execute('INSERT INTO cart_items VALUES (?,?,?) ON CONFLICT(user_id,dish_id) DO UPDATE SET quantity=excluded.quantity', (user['id'],body.dish_id,quantity))
+        db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
         return read_cart(db,user['id'])
 
 @app.put('/api/cart/{dish_id}')
@@ -213,7 +217,97 @@ def set_quantity(dish_id: str, body: Quantity, user=Depends(current_user)):
         else:
             if not row['is_open'] or not eligible(user['profile'],row): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
             db.execute('UPDATE cart_items SET quantity=? WHERE user_id=? AND dish_id=?', (body.qty,user['id'],dish_id))
+        db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
         return read_cart(db,user['id'])
+
+def validated_cart(db, user_id):
+    profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user_id,)).fetchone()['profile'])
+    rows = db.execute('SELECT d.*,r.is_open FROM cart_items c JOIN dishes d ON d.id=c.dish_id JOIN restaurants r ON r.id=d.restaurant_id WHERE c.user_id=?', (user_id,)).fetchall()
+    if not rows: raise HTTPException(422, 'Cart is empty')
+    if any(not d['is_open'] or not eligible(profile, d) for d in rows):
+        raise HTTPException(422, 'Cart contains an unavailable dish or violates your current dietary restrictions')
+    return read_cart(db, user_id)
+
+def cart_snapshot(cart):
+    return json.dumps(cart, sort_keys=True, separators=(',', ':'))
+
+def preview_order_for(user):
+    with closing(connect()) as db:
+        db.execute('BEGIN IMMEDIATE')
+        with db:
+            cart = validated_cart(db, user['id'])
+            confirmation_id = secrets.token_urlsafe(32)
+            expires = (datetime.now(timezone.utc) + timedelta(minutes=5)).isoformat()
+            db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
+            db.execute('INSERT INTO confirmations VALUES (?,?,?,?)', (confirmation_id, user['id'], cart_snapshot(cart), expires))
+            return {**cart, 'confirmation_id':confirmation_id, 'expires_at':expires, 'requires_high_total_confirmation':cart['total'] > 2000}
+
+def place_order_for(user, confirmation_id, confirm_high_total=False):
+    with closing(connect()) as db:
+        db.execute('BEGIN IMMEDIATE')
+        with db:
+            confirmation = db.execute('SELECT * FROM confirmations WHERE id=? AND user_id=?', (confirmation_id, user['id'])).fetchone()
+            if not confirmation or confirmation['expires_at'] <= datetime.now(timezone.utc).isoformat():
+                raise HTTPException(422, 'Valid unexpired confirmation required')
+            cart = validated_cart(db, user['id'])
+            if confirmation['snapshot'] != cart_snapshot(cart): raise HTTPException(422, 'Cart changed; preview again')
+            if cart['total'] > 2000 and not confirm_high_total: raise HTTPException(422, 'Explicit additional confirmation required above 2000')
+            oid = secrets.token_urlsafe(18)
+            now = datetime.now(timezone.utc).isoformat()
+            db.execute('INSERT INTO orders VALUES (?,?,?,?,?,0)', (oid, user['id'], json.dumps(cart['items']), cart['total'], now))
+            db.execute('DELETE FROM cart_items WHERE user_id=?', (user['id'],))
+            db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
+            return {'order_id':oid, 'status':'PLACED', 'items':cart['items'], 'total':cart['total'], 'created_at':now}
+
+def order_status(row):
+    if row['cancelled']: return 'CANCELLED'
+    age = (datetime.now(timezone.utc) - datetime.fromisoformat(row['created_at'])).total_seconds()
+    return ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'][min(4, max(0, int(age // 30)))]
+
+def track_order_for(user, order_id):
+    with closing(connect()) as db:
+        row = db.execute('SELECT * FROM orders WHERE id=? AND user_id=?', (order_id, user['id'])).fetchone()
+        if not row: raise HTTPException(404, 'Order not found')
+        return {'order_id':row['id'], 'status':order_status(row), 'items':json.loads(row['items_json']), 'total':row['total'], 'created_at':row['created_at']}
+
+def cancel_order_for(user, order_id):
+    with closing(connect()) as db:
+        db.execute('BEGIN IMMEDIATE')
+        with db:
+            row = db.execute('SELECT * FROM orders WHERE id=? AND user_id=?', (order_id, user['id'])).fetchone()
+            if not row: raise HTTPException(404, 'Order not found')
+            if order_status(row) not in ('PLACED', 'ACCEPTED'): raise HTTPException(422, 'Order cannot be cancelled at this stage')
+            db.execute('UPDATE orders SET cancelled=1 WHERE id=? AND user_id=?', (order_id, user['id']))
+            return {'order_id':order_id, 'status':'CANCELLED'}
+
+class PlaceOrder(BaseModel):
+    confirmation_id: str = Field(min_length=1, max_length=256)
+    confirm_high_total: bool = False
+
+@app.post('/api/order/preview')
+def preview_order(user=Depends(current_user)): return preview_order_for(user)
+
+@app.post('/api/order/place')
+def place_order(body: PlaceOrder, user=Depends(current_user)): return place_order_for(user, body.confirmation_id, body.confirm_high_total)
+
+@app.get('/api/orders/{order_id}')
+def track_order(order_id: str, user=Depends(current_user)): return track_order_for(user, order_id)
+
+@app.post('/api/orders/{order_id}/cancel')
+def cancel_order(order_id: str, user=Depends(current_user)): return cancel_order_for(user, order_id)
 
 @app.get('/health')
 def health(): return {'ok': True}
+
+from backend.mcp_server import create_mcp
+mcp = create_mcp()
+mcp_app = mcp.streamable_http_app()
+
+@asynccontextmanager
+async def lifespan(_app):
+    initialize()
+    async with mcp.session_manager.run():
+        yield
+
+app.router.lifespan_context = lifespan
+app.router.routes.extend(mcp_app.routes)

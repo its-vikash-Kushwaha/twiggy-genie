@@ -1,6 +1,9 @@
 import json
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -73,5 +76,50 @@ class ApiTest(unittest.TestCase):
         for token,dish in [(jain,nonjain),(egg,meat),(egg,closed)]:
             response=self.client.post('/api/cart',json={'restaurant_id':dish['restaurant_id'],'dish_id':dish['id']},headers=self.headers(token))
             self.assertEqual(response.status_code,422)
+
+    def test_confirmation_expiry_changes_and_revalidation(self):
+        token=self.token(diet='veg'); headers=self.headers(token)
+        add={'restaurant_id':'R001','dish_id':'D0001'}
+        self.client.post('/api/cart',json=add,headers=headers)
+        first=self.client.post('/api/order/preview',headers=headers).json()['confirmation_id']
+        self.client.put('/api/cart/D0001',json={'qty':2},headers=headers)
+        self.client.put('/api/cart/D0001',json={'qty':1},headers=headers)
+        self.assertEqual(self.client.post('/api/order/place',json={'confirmation_id':first},headers=headers).status_code,422)
+        expired=self.client.post('/api/order/preview',headers=headers).json()['confirmation_id']
+        with closing(main.connect()) as db, db:
+            db.execute('UPDATE confirmations SET expires_at=? WHERE id=?',((datetime.now(timezone.utc)-timedelta(seconds=1)).isoformat(),expired))
+        self.assertEqual(self.client.post('/api/order/place',json={'confirmation_id':expired},headers=headers).status_code,422)
+        fresh=self.client.post('/api/order/preview',headers=headers).json()['confirmation_id']
+        with closing(main.connect()) as db, db:
+            db.execute('UPDATE restaurants SET is_open=0 WHERE id=?',('R001',))
+        try:
+            self.assertEqual(self.client.post('/api/order/place',json={'confirmation_id':fresh},headers=headers).status_code,422)
+        finally:
+            with closing(main.connect()) as db, db: db.execute('UPDATE restaurants SET is_open=1 WHERE id=?',('R001',))
+        fresh=self.client.post('/api/order/preview',headers=headers).json()['confirmation_id']
+        self.client.put('/api/me',json={'diet':'jain','city':'Bengaluru'},headers=headers)
+        self.assertEqual(self.client.post('/api/order/place',json={'confirmation_id':fresh},headers=headers).status_code,422)
+        self.assertEqual(self.client.post('/api/order/preview',headers=headers).status_code,422)
+
+    def test_confirmation_is_single_use_under_concurrency(self):
+        headers=self.headers(self.token(diet='veg'))
+        self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0001'},headers=headers)
+        cid=self.client.post('/api/order/preview',headers=headers).json()['confirmation_id']
+        def attempt(): return self.client.post('/api/order/place',json={'confirmation_id':cid},headers=headers).status_code
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses=list(pool.map(lambda _:attempt(),range(2)))
+        self.assertEqual(sorted(statuses),[200,422])
+
+    def test_order_lifecycle_and_cancellation_cutoff(self):
+        headers=self.headers(self.token(diet='veg'))
+        self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0001'},headers=headers)
+        cid=self.client.post('/api/order/preview',headers=headers).json()['confirmation_id']
+        oid=self.client.post('/api/order/place',json={'confirmation_id':cid},headers=headers).json()['order_id']
+        for seconds,status in [(35,'ACCEPTED'),(65,'PREPARING'),(95,'OUT_FOR_DELIVERY'),(125,'DELIVERED')]:
+            with closing(main.connect()) as db, db:
+                db.execute('UPDATE orders SET created_at=? WHERE id=?',((datetime.now(timezone.utc)-timedelta(seconds=seconds)).isoformat(),oid))
+            self.assertEqual(self.client.get('/api/orders/'+oid,headers=headers).json()['status'],status)
+            if status=='PREPARING':
+                self.assertEqual(self.client.post('/api/orders/'+oid+'/cancel',headers=headers).status_code,422)
 
 if __name__ == '__main__': unittest.main()
