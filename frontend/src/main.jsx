@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError} from './ui-utils.js';
+import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError, signupProfileError, signupProfilePayload} from './ui-utils.js';
 import './style.css';
 
 const API = apiBaseUrl(import.meta.env.VITE_API_URL, import.meta.env.DEV, window.location.origin);
@@ -35,15 +35,18 @@ function Alert({message}) { return message ? <div className="alert" role="alert"
 function Auth({onAuthenticated}) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState('');
   const [mode, setMode] = useState('login');
+  const [profile, setProfile] = useState({city:'', address:'', diet:'', allergens:'', budget:''});
   const [error, setError] = useState(''), [busy, setBusy] = useState('');
   async function authenticate(mode) {
     if (busy) return;
-    const validation = credentialsError(email, password);
+    const validation = credentialsError(email, password) || (mode === 'signup' ? signupProfileError(profile) : '');
     if (validation) {setError(validation); return;}
     setError(''); setBusy(mode);
     let authenticated = false;
     try {
-      const result = await request('/api/' + mode, {method: 'POST', body: JSON.stringify({email:email.trim(), password})});
+      const body = {email:email.trim(), password};
+      if (mode === 'signup') body.profile = signupProfilePayload(profile);
+      const result = await request('/api/' + mode, {method: 'POST', body: JSON.stringify(body)});
       authenticated = true; localStorage.token = result.token; setPassword(''); await onAuthenticated();
     } catch (err) {
       if (authenticated) {
@@ -56,7 +59,7 @@ function Auth({onAuthenticated}) {
   }
   return <div className="auth-shell"><header className="auth-header"><Brand/><span>YOUR PERSONAL FOOD ASSISTANT</span></header><main className="auth-layout">
     <section className="auth-intro"><div className="eyebrow"><span className="dot"/> FOOD, FIGURED OUT</div><h1>Good food.<br/><em>Less searching.</em></h1><p>Tell Genie what you’re craving. We’ll help you find something delicious that fits your preferences.</p><div className="auth-note"><Icon name="spark"/><span>Thoughtful picks, made for you.</span></div></section>
-    <section className="auth-card"><div className="auth-icon"><Icon name="spark" size={23}/></div><p className="overline">WELCOME TO TWIGGY GENIE</p><h2>{mode==='signup'?'Create your account.':'Let’s get you in.'}</h2><p className="muted">{mode==='signup'?'Enter your email and choose a password to get started.':'Sign in or create an account to start your order.'}</p><form noValidate onSubmit={e => {e.preventDefault(); authenticate(mode);}}><label>Email address<input type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete={mode==='signup'?'new-password':'current-password'} required minLength={8} maxLength={128} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></label><Alert message={error}/><button className="button primary full" disabled={!!busy}>{busy==='signup'?'Creating account…':busy==='login'?'Signing in…':mode==='signup'?'Create account':'Sign in'}<Icon name="arrow"/></button><button type="button" className="button secondary full" disabled={!!busy} onClick={()=>{setMode(mode==='login'?'signup':'login');setError('');}}>{mode==='login'?'Create an account':'Back to sign in'}</button></form><p className="auth-foot">Your preferences stay with your account.</p></section>
+    <section className="auth-card"><div className="auth-icon"><Icon name="spark" size={23}/></div><p className="overline">WELCOME TO TWIGGY GENIE</p><h2>{mode==='signup'?'Create your account.':'Let’s get you in.'}</h2><p className="muted">{mode==='signup'?'Tell us where you are and what works for you.':'Sign in or create an account to start your order.'}</p><form noValidate onSubmit={e => {e.preventDefault(); authenticate(mode);}}><label>Email address<input type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete={mode==='signup'?'new-password':'current-password'} required minLength={8} maxLength={128} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></label>{mode==='signup'&&<fieldset className="signup-preferences"><legend>Your preferences</legend><p>We use your city to find restaurants. You can update these details later.</p><div className="form-grid"><label>City <span aria-hidden="true">*</span><input required autoComplete="address-level2" maxLength={100} placeholder="e.g. Mumbai" value={profile.city} onChange={e=>setProfile({...profile,city:e.target.value})}/></label><label>Delivery address <small>(optional)</small><input autoComplete="street-address" maxLength={500} placeholder="Street and area" value={profile.address} onChange={e=>setProfile({...profile,address:e.target.value})}/></label><label>Diet <span aria-hidden="true">*</span><select required value={profile.diet} onChange={e=>setProfile({...profile,diet:e.target.value})}><option value="">Choose a diet</option><option value="veg">Vegetarian</option><option value="nonveg">Non-vegetarian</option><option value="jain">Jain</option><option value="eggetarian">Eggetarian</option></select></label><label>Default budget (₹) <span aria-hidden="true">*</span><input type="number" required min="0" max="100000" step="any" inputMode="decimal" placeholder="e.g. 500" value={profile.budget} onChange={e=>setProfile({...profile,budget:e.target.value})}/></label></div><label>Allergens <small>(optional, comma separated)</small><input placeholder="e.g. peanuts, dairy" value={profile.allergens} onChange={e=>setProfile({...profile,allergens:e.target.value})}/></label><p className="signup-location-note">Address does not set delivery coordinates automatically. Add coordinates in preferences if you need ETA filtering.</p></fieldset>}<Alert message={error}/><button className="button primary full" disabled={!!busy}>{busy==='signup'?'Creating account…':busy==='login'?'Signing in…':mode==='signup'?'Create account':'Sign in'}<Icon name="arrow"/></button><button type="button" className="button secondary full" disabled={!!busy} onClick={()=>{setMode(mode==='login'?'signup':'login');setError('');}}>{mode==='login'?'Create an account':'Back to sign in'}</button></form><p className="auth-foot">Your preferences stay with your account.</p></section>
   </main><footer className="auth-footer">MADE FOR GOOD FOOD MOMENTS <span>✳</span> POWERED BY GENIE</footer></div>;
 }
 

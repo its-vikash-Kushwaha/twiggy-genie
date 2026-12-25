@@ -29,11 +29,18 @@ class ApiTest(unittest.TestCase):
 
     def test_auth_and_profile(self):
         self.assertEqual(self.client.get('/api/cart').status_code, 401)
-        data = {'email':'person@example.com', 'password':'long-password'}
+        signup_profile = {'city':'Pune','address':'12 Main St','diet':'jain','allergens':['peanuts','dairy'],'budget':450}
+        data = {'email':'person@example.com', 'password':'long-password', 'profile':signup_profile}
         self.assertEqual(self.client.post('/api/signup',json=data).status_code,201)
         self.assertEqual(self.client.post('/api/signup',json=data).status_code,409)
         self.assertEqual(self.client.post('/api/login',json={**data,'password':'wrong-pass'}).status_code,401)
         token=self.client.post('/api/login',json=data).json()['token']
+        created=self.client.get('/api/me',headers=self.headers(token)).json()['profile']
+        for key,value in signup_profile.items(): self.assertEqual(created[key],value)
+        self.assertNotEqual(created['city'],'Bengaluru')
+        restaurants=self.client.get('/api/restaurants',headers=self.headers(token)).json()
+        self.assertTrue(restaurants)
+        self.assertTrue(all(item['city']=='Pune' for item in restaurants))
         profile={'city':'Mumbai','diet':'jain','allergens':['peanuts'],'budget':200,'address':'Home'}
         self.assertEqual(self.client.put('/api/me',json=profile,headers=self.headers(token)).status_code,200)
         self.assertEqual(self.client.get('/api/me',headers=self.headers(token)).json()['profile']['diet'],'jain')

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError} from '../src/ui-utils.js';
+import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError, signupProfileError, signupProfilePayload} from '../src/ui-utils.js';
 
 test('stream events survive fragmented chunks and preserve the remainder', () => {
   const first = splitEvents('event: text\ndata: {"text":"Hello');
@@ -52,4 +52,15 @@ test('signup explains invalid email and password before sending a request', () =
   assert.match(credentialsError('not-an-email', '12345678'), /valid email/);
   assert.match(credentialsError('user@example.test', 'short'), /at least 8/);
   assert.equal(credentialsError(' user@example.test ', 'a-long-password'), '');
+});
+
+test('signup requires a city, diet and valid budget and saves trimmed preferences', () => {
+  const profile = {city:' Mumbai ',address:' 12 Main St ',diet:'jain',allergens:' peanuts, dairy, , ',budget:'450.5'};
+  assert.equal(signupProfileError(profile), '');
+  assert.deepEqual(signupProfilePayload(profile), {city:'Mumbai',address:'12 Main St',diet:'jain',allergens:['peanuts','dairy'],budget:450.5});
+  assert.match(signupProfileError({...profile,city:'  '}), /city/);
+  assert.match(signupProfileError({...profile,diet:''}), /diet/);
+  assert.match(signupProfileError({...profile,budget:''}), /budget/);
+  assert.match(signupProfileError({...profile,budget:'-1'}), /budget/);
+  assert.equal(signupProfileError({...profile,budget:'0',address:'',allergens:''}), '');
 });

@@ -37,6 +37,22 @@ export function credentialsError(email, password) {
   return '';
 }
 
+export function signupProfileError(profile) {
+  if (!profile.city.trim()) return 'Enter your city.';
+  if (profile.city.trim().length > 100) return 'City must be 100 characters or fewer.';
+  if (profile.address.trim().length > 500) return 'Address must be 500 characters or fewer.';
+  if (!['veg', 'jain', 'eggetarian', 'nonveg'].includes(profile.diet)) return 'Choose your diet.';
+  const allergens = profile.allergens.split(',').map(value => value.trim()).filter(Boolean);
+  if (allergens.length > 30) return 'Enter no more than 30 allergens.';
+  if (profile.budget === '' || !Number.isFinite(Number(profile.budget)) || Number(profile.budget) < 0 || Number(profile.budget) > 100000) return 'Enter a budget between ₹0 and ₹1,00,000.';
+  return '';
+}
+
+export function signupProfilePayload(profile) {
+  return {city:profile.city.trim(), address:profile.address.trim(), diet:profile.diet,
+    allergens:profile.allergens.split(',').map(value => value.trim()).filter(Boolean), budget:Number(profile.budget)};
+}
+
 export function exceedsDefaultBudget(total, budget) {
   return Number.isFinite(total) && Number.isFinite(budget) && total > budget;
 }
