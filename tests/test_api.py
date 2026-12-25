@@ -110,6 +110,27 @@ class ApiTest(unittest.TestCase):
             statuses=list(pool.map(lambda _:attempt(),range(2)))
         self.assertEqual(sorted(statuses),[200,422])
 
+    def test_swap_is_atomic_and_obeys_diet(self):
+        token=self.token(diet='veg'); headers=self.headers(token)
+        self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0001','qty':2},headers=headers)
+        user=main.current_user('Bearer '+token)
+        with self.assertRaises(Exception):
+            main.swap_cart_item(main.SwapItem(old_dish_id='D0001',restaurant_id='R001',dish_id='D0002'),user)
+        self.assertEqual(self.client.get('/api/cart',headers=headers).json()['items'][0]['dish_id'],'D0001')
+        menu=self.client.get('/api/restaurants/R001/menu',headers=headers).json()
+        replacement=next(d for d in menu['dishes'] if d['eligible'] and d['spice_level']<4)
+        cart=main.swap_cart_item(main.SwapItem(old_dish_id='D0001',restaurant_id='R001',dish_id=replacement['id']),user)
+        self.assertEqual(cart['items'][0]['dish_id'],replacement['id'])
+        self.assertEqual(cart['items'][0]['qty'],2)
+
+    def test_cart_write_uses_current_profile_not_stale_auth_context(self):
+        token=self.token(diet='nonveg'); headers=self.headers(token)
+        stale_user=main.current_user('Bearer '+token)
+        self.client.put('/api/me',json={'diet':'veg','city':'Bengaluru'},headers=headers)
+        with self.assertRaises(Exception):
+            main.add_to_cart(main.CartChange(restaurant_id='R001',dish_id='D0002'),stale_user)
+        self.assertEqual(self.client.get('/api/cart',headers=headers).json()['items'],[])
+
     def test_order_lifecycle_and_cancellation_cutoff(self):
         headers=self.headers(self.token(diet='veg'))
         self.client.post('/api/cart',json={'restaurant_id':'R001','dish_id':'D0001'},headers=headers)

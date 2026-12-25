@@ -68,6 +68,16 @@ def create_mcp():
         return CartResult(**main.view_cart(user(ctx)))
 
     @mcp.tool()
+    def set_cart_quantity(dish_id: str, quantity: int = Field(ge=0, le=20), ctx: Context = None) -> CartResult:
+        """Set a cart item's quantity; zero removes it."""
+        return CartResult(**main.set_quantity(dish_id, main.Quantity(qty=quantity), user(ctx)))
+
+    @mcp.tool()
+    def swap_cart_item(old_dish_id: str, restaurant_id: str, dish_id: str, ctx: Context) -> CartResult:
+        """Atomically replace a cart item with an eligible dish, preserving its quantity."""
+        return CartResult(**main.swap_cart_item(main.SwapItem(old_dish_id=old_dish_id, restaurant_id=restaurant_id, dish_id=dish_id), user(ctx)))
+
+    @mcp.tool()
     def preview_order(ctx: Context) -> PreviewResult:
         """Preview a validated cart. Ask the user for explicit confirmation before placing it."""
         return PreviewResult(**main.preview_order_for(user(ctx)))

@@ -39,6 +39,8 @@ def initialize():
         CREATE TABLE IF NOT EXISTS cart_items (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, dish_id TEXT NOT NULL REFERENCES dishes(id), quantity INTEGER NOT NULL CHECK(quantity>0 AND quantity<=20), PRIMARY KEY(user_id,dish_id));
         CREATE TABLE IF NOT EXISTS confirmations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), snapshot TEXT NOT NULL, expires_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), items_json TEXT NOT NULL, total REAL NOT NULL, created_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS genie_chats (user_id TEXT PRIMARY KEY REFERENCES users(id), history TEXT NOT NULL DEFAULT '[]');
+        CREATE TABLE IF NOT EXISTS genie_pending (user_id TEXT PRIMARY KEY REFERENCES users(id), confirmation_id TEXT NOT NULL, stage TEXT NOT NULL, high_total INTEGER NOT NULL);
         ''')
         db.commit()
 
@@ -70,6 +72,11 @@ class CartChange(BaseModel):
 
 class Quantity(BaseModel):
     qty: int = Field(ge=0, le=20)
+
+class SwapItem(BaseModel):
+    old_dish_id: str
+    restaurant_id: str
+    dish_id: str
 
 def hash_password(password):
     salt = secrets.token_hex(16)
@@ -198,9 +205,11 @@ def view_cart(user=Depends(current_user)):
 @app.post('/api/cart')
 def add_to_cart(body: CartChange, user=Depends(current_user)):
     with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
         dish = db.execute('SELECT d.*,r.is_open FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=? AND r.id=?', (body.dish_id,body.restaurant_id)).fetchone()
         if not dish: raise HTTPException(404, 'Dish not found')
-        if not dish['is_open'] or not eligible(user['profile'], dish): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
+        profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user['id'],)).fetchone()['profile'])
+        if not dish['is_open'] or not eligible(profile, dish): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
         old = db.execute('SELECT quantity FROM cart_items WHERE user_id=? AND dish_id=?', (user['id'], body.dish_id)).fetchone()
         quantity = (old['quantity'] if old else 0) + body.qty
         if quantity > 20: raise HTTPException(422, 'Maximum quantity is 20')
@@ -211,14 +220,35 @@ def add_to_cart(body: CartChange, user=Depends(current_user)):
 @app.put('/api/cart/{dish_id}')
 def set_quantity(dish_id: str, body: Quantity, user=Depends(current_user)):
     with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
         row = db.execute('SELECT d.*,r.is_open FROM cart_items c JOIN dishes d ON d.id=c.dish_id JOIN restaurants r ON r.id=d.restaurant_id WHERE c.user_id=? AND c.dish_id=?', (user['id'],dish_id)).fetchone()
         if not row: raise HTTPException(404, 'Cart item not found')
         if body.qty == 0: db.execute('DELETE FROM cart_items WHERE user_id=? AND dish_id=?', (user['id'],dish_id))
         else:
-            if not row['is_open'] or not eligible(user['profile'],row): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
+            profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user['id'],)).fetchone()['profile'])
+            if not row['is_open'] or not eligible(profile,row): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
             db.execute('UPDATE cart_items SET quantity=? WHERE user_id=? AND dish_id=?', (body.qty,user['id'],dish_id))
         db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
         return read_cart(db,user['id'])
+
+def swap_cart_item(body: SwapItem, user):
+    with closing(connect()) as db:
+        db.execute('BEGIN IMMEDIATE')
+        with db:
+            old = db.execute('SELECT quantity FROM cart_items WHERE user_id=? AND dish_id=?', (user['id'],body.old_dish_id)).fetchone()
+            if not old: raise HTTPException(404, 'Original cart item not found')
+            if body.old_dish_id == body.dish_id: raise HTTPException(422, 'Choose a different dish')
+            dish = db.execute('SELECT d.*,r.is_open FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=? AND r.id=?', (body.dish_id,body.restaurant_id)).fetchone()
+            if not dish: raise HTTPException(404, 'Replacement dish not found')
+            profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user['id'],)).fetchone()['profile'])
+            if not dish['is_open'] or not eligible(profile, dish): raise HTTPException(422, 'Replacement violates your restrictions or is unavailable')
+            existing = db.execute('SELECT quantity FROM cart_items WHERE user_id=? AND dish_id=?', (user['id'],body.dish_id)).fetchone()
+            quantity = old['quantity'] + (existing['quantity'] if existing else 0)
+            if quantity > 20: raise HTTPException(422, 'Maximum quantity is 20')
+            db.execute('DELETE FROM cart_items WHERE user_id=? AND dish_id=?', (user['id'],body.old_dish_id))
+            db.execute('INSERT INTO cart_items VALUES (?,?,?) ON CONFLICT(user_id,dish_id) DO UPDATE SET quantity=excluded.quantity', (user['id'],body.dish_id,quantity))
+            db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
+            return read_cart(db,user['id'])
 
 def validated_cart(db, user_id):
     profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user_id,)).fetchone()['profile'])
@@ -311,3 +341,6 @@ async def lifespan(_app):
 
 app.router.lifespan_context = lifespan
 app.router.routes.extend(mcp_app.routes)
+
+from backend.genie import register as register_genie
+register_genie(app)

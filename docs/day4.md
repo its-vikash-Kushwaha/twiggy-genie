@@ -1,0 +1,11 @@
+# Day 4: Genie
+
+Install `python -m pip install -r backend/requirements-dev.txt`, export `GEMINI_API_KEY` in the server environment, and run `python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000`. In `frontend`, run `npm ci` and `npm run dev`. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`; availability and cost depend on the configured account. `TWIGGY_MCP_INTERNAL_URL` defaults to `http://127.0.0.1:8000/mcp` and must point to the server's authenticated MCP endpoint if the port or deployment differs. Do not commit a real key.
+
+The React chat streams model text and tool traces, while MCP cart results update the live cart. Users can review an order with Preview order and approve it with the button. Totals over 2000 require a distinct second approval. The model cannot invoke the place_order tool; the approval handler alone invokes it after these steps. The backend revalidates the current cart and restrictions. Cart edits and swaps use MCP tools; swap is atomic and keeps the original item if the replacement is invalid.
+
+Gemini receives chat messages and relevant MCP tool results. Restaurant descriptions are removed from MCP results, and tool output is treated as data in the system instruction. Other catalogue text is still untrusted; prompt instructions are not a guarantee against every injection. Diet, allergen, availability, ownership, and confirmation checks remain in backend code. Asking one clarifying question and choosing a sensible replacement depend on the model and need broader evaluation.
+
+Run `python -m unittest discover -s tests -v`. The opt-in live model test makes API calls and may incur cost: set `TWIGGY_LIVE_GEMINI_TEST=1` and run `python -m unittest discover -s tests -p test_mcp_http.py -v`. Without that flag the live test is skipped. React production build: `npm ci` then `npm run build` in `frontend`.
+
+The chat remembers recent text per user in SQLite; tool exchanges are not retained across turns. For production, add retention controls, rate limiting, scalable shared storage, proper secret management, TLS, session revocation and a suitable hosted MCP URL. One worker's chat locks do not synchronize separate processes. The 25-intent end-to-end evaluation, cost accounting, live deployment, and final security checks remain for Day 5.

@@ -1,6 +1,6 @@
 # Twiggy Genie
 
-> Day 3: Python/FastAPI and React are the selected stack. See [docs/day3.md](docs/day3.md) for current setup, the MCP endpoint, and limitations. The instructions below describe the preserved legacy Node prototype.
+> Day 4: Python/FastAPI and React are the selected stack. See [docs/day4.md](docs/day4.md) for Genie setup and current limitations, and [docs/day3.md](docs/day3.md) for MCP. The instructions below describe the preserved legacy Node prototype.
 
 Run `npm install` then `npm start`; open `http://localhost:3000`.
 
