@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget} from '../src/ui-utils.js';
+import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError} from '../src/ui-utils.js';
 
 test('stream events survive fragmented chunks and preserve the remainder', () => {
   const first = splitEvents('event: text\ndata: {"text":"Hello');
@@ -46,4 +46,10 @@ test('default-budget warning appears only above the saved amount', () => {
   assert.equal(exceedsDefaultBudget(572,500),true);
   assert.equal(exceedsDefaultBudget(500,500),false);
   assert.equal(exceedsDefaultBudget(100,undefined),false);
+});
+
+test('signup explains invalid email and password before sending a request', () => {
+  assert.match(credentialsError('not-an-email', '12345678'), /valid email/);
+  assert.match(credentialsError('user@example.test', 'short'), /at least 8/);
+  assert.equal(credentialsError(' user@example.test ', 'a-long-password'), '');
 });

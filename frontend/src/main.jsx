@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget} from './ui-utils.js';
+import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError} from './ui-utils.js';
 import './style.css';
 
 const API = apiBaseUrl(import.meta.env.VITE_API_URL, import.meta.env.DEV, window.location.origin);
@@ -34,18 +34,29 @@ function Alert({message}) { return message ? <div className="alert" role="alert"
 
 function Auth({onAuthenticated}) {
   const [email, setEmail] = useState(''), [password, setPassword] = useState('');
+  const [mode, setMode] = useState('login');
   const [error, setError] = useState(''), [busy, setBusy] = useState('');
   async function authenticate(mode) {
     if (busy) return;
+    const validation = credentialsError(email, password);
+    if (validation) {setError(validation); return;}
     setError(''); setBusy(mode);
+    let authenticated = false;
     try {
-      const result = await request('/api/' + mode, {method: 'POST', body: JSON.stringify({email, password})});
-      localStorage.token = result.token; setPassword(''); await onAuthenticated();
-    } catch (err) { setError(err.message); } finally { setBusy(''); }
+      const result = await request('/api/' + mode, {method: 'POST', body: JSON.stringify({email:email.trim(), password})});
+      authenticated = true; localStorage.token = result.token; setPassword(''); await onAuthenticated();
+    } catch (err) {
+      if (authenticated) {
+        localStorage.removeItem('token');
+        setError(mode === 'signup' ? 'Your account was created, but we could not load it. Please sign in.' : 'Signed in, but we could not load your account. Please try again.');
+      } else if (mode === 'signup' && err.message === 'Account already exists') {
+        setError('An account with this email already exists. Please sign in.');
+      } else setError(err.message);
+    } finally { setBusy(''); }
   }
   return <div className="auth-shell"><header className="auth-header"><Brand/><span>YOUR PERSONAL FOOD ASSISTANT</span></header><main className="auth-layout">
     <section className="auth-intro"><div className="eyebrow"><span className="dot"/> FOOD, FIGURED OUT</div><h1>Good food.<br/><em>Less searching.</em></h1><p>Tell Genie what you’re craving. We’ll help you find something delicious that fits your preferences.</p><div className="auth-note"><Icon name="spark"/><span>Thoughtful picks, made for you.</span></div></section>
-    <section className="auth-card"><div className="auth-icon"><Icon name="spark" size={23}/></div><p className="overline">WELCOME TO TWIGGY GENIE</p><h2>Let’s get you in.</h2><p className="muted">Sign in or create an account to start your order.</p><form onSubmit={e => {e.preventDefault(); authenticate('login');}}><label>Email address<input type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete="current-password" required minLength={8} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></label><Alert message={error}/><button className="button primary full" disabled={!!busy}>{busy==='login'?'Signing in…':'Sign in'}<Icon name="arrow"/></button><button type="button" className="button secondary full" disabled={!!busy} onClick={()=>authenticate('signup')}>{busy==='signup'?'Creating account…':'Create an account'}</button></form><p className="auth-foot">Your preferences stay with your account.</p></section>
+    <section className="auth-card"><div className="auth-icon"><Icon name="spark" size={23}/></div><p className="overline">WELCOME TO TWIGGY GENIE</p><h2>{mode==='signup'?'Create your account.':'Let’s get you in.'}</h2><p className="muted">{mode==='signup'?'Enter your email and choose a password to get started.':'Sign in or create an account to start your order.'}</p><form noValidate onSubmit={e => {e.preventDefault(); authenticate(mode);}}><label>Email address<input type="email" autoComplete="email" required placeholder="you@example.com" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Password<input type="password" autoComplete={mode==='signup'?'new-password':'current-password'} required minLength={8} maxLength={128} placeholder="At least 8 characters" value={password} onChange={e=>setPassword(e.target.value)}/></label><Alert message={error}/><button className="button primary full" disabled={!!busy}>{busy==='signup'?'Creating account…':busy==='login'?'Signing in…':mode==='signup'?'Create account':'Sign in'}<Icon name="arrow"/></button><button type="button" className="button secondary full" disabled={!!busy} onClick={()=>{setMode(mode==='login'?'signup':'login');setError('');}}>{mode==='login'?'Create an account':'Back to sign in'}</button></form><p className="auth-foot">Your preferences stay with your account.</p></section>
   </main><footer className="auth-footer">MADE FOR GOOD FOOD MOMENTS <span>✳</span> POWERED BY GENIE</footer></div>;
 }
 

@@ -28,6 +28,15 @@ export function apiBaseUrl(configured, development, origin) {
   return configured || (development ? 'http://localhost:8000' : origin);
 }
 
+export function credentialsError(email, password) {
+  const value = email.trim();
+  if (!value || !/^[^\s@]+@[^\s@]+$/.test(value)) return 'Enter a valid email address.';
+  if (value.length > 254) return 'Email address must be 254 characters or fewer.';
+  if (password.length < 8) return 'Password must be at least 8 characters.';
+  if (password.length > 128) return 'Password must be 128 characters or fewer.';
+  return '';
+}
+
 export function exceedsDefaultBudget(total, budget) {
   return Number.isFinite(total) && Number.isFinite(budget) && total > budget;
 }
