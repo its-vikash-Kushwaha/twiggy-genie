@@ -1,0 +1,17 @@
+export function splitEvents(buffer) {
+  const normalized = buffer.replace(/\r\n/g, '\n');
+  const chunks = normalized.split('\n\n');
+  return {blocks: chunks.slice(0, -1), remainder: chunks.at(-1)};
+}
+
+export function parseEventBlock(block) {
+  const lines = block.split('\n');
+  const kind = lines.find(line => line.startsWith('event:'))?.slice(6).trim();
+  const payload = lines.filter(line => line.startsWith('data:')).map(line => line.slice(5).trimStart()).join('\n');
+  if (!kind || !payload) return {kind: null, data: null};
+  return {kind, data: JSON.parse(payload)};
+}
+
+export function formatPrice(value) {
+  return '₹' + new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(Number(value) || 0);
+}
