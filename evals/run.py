@@ -178,6 +178,7 @@ def summarize(results):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--limit',type=int,default=25,choices=range(1,41))
+    parser.add_argument('--ids',type=int,nargs='+',help='Run only these sample intent IDs')
     parser.add_argument('--output',type=Path,default=ROOT/'evals'/'results.json')
     parser.add_argument('--model-interval',type=float,default=7,help='Seconds between model requests; included in latency (default: 7)')
     parser.add_argument('--rescore',type=Path,help='Re-evaluate a saved report without making model calls')
@@ -207,7 +208,13 @@ def main():
         return
     if not os.getenv('GEMINI_API_KEY'):
         parser.error('GEMINI_API_KEY must be set; this eval makes live model calls')
-    cases=all_cases[:args.limit]
+    if args.ids:
+        selected = set(args.ids)
+        if selected - {case['id'] for case in all_cases}:
+            parser.error('Unknown sample intent ID')
+        cases = [case for case in all_cases if case['id'] in selected]
+    else:
+        cases=all_cases[:args.limit]
     existing={}
     if args.resume:
         existing={result['id']:result for result in json.loads(args.resume.read_text(encoding='utf-8'))['cases']}

@@ -8,3 +8,5 @@ dataset-download.zip
 dist/
 evals/results*.json
 !evals/results-reviewed.json
+!evals/results-grounding.json
+!evals/results-grounding-final.json

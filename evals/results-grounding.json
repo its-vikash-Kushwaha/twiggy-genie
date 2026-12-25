@@ -1,0 +1,810 @@
+{
+  "summary": {
+    "attempted": 10,
+    "status_counts": {
+      "pass": 0,
+      "fail": 0,
+      "manual_review": 9,
+      "error": 1
+    },
+    "automatic_rubric_pass_rate": 0.0,
+    "human_verified_task_success_rate": null,
+    "cases_with_observed_violations": 0,
+    "observed_violations": {},
+    "total_case_attempts": 10,
+    "average_tool_call_attempts": 3.2,
+    "average_latency_seconds": 21.99,
+    "model": [
+      "gemini-3.5-flash-lite"
+    ],
+    "reported_prompt_tokens": 103471,
+    "reported_output_and_thinking_tokens": 935,
+    "estimated_standard_list_price_usd": 0.033379,
+    "estimated_standard_list_price_usd_per_intent": 0.003338,
+    "cases_above_default_budget": 1,
+    "cases_without_usage_metadata": 3,
+    "cost_note": "Estimate uses published paid-tier rates without cached-token discounts; actual billing/free tier is unknown. Missing usage or interrupted streams may undercount."
+  },
+  "cases": [
+    {
+      "id": 1,
+      "request": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "No cart item to verify or order",
+        "A question was asked; its relevance needs manual review"
+      ],
+      "tool_calls": 1,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1065,
+            "candidatesTokenCount": 36,
+            "totalTokenCount": 1101,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1065
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1136,
+            "candidatesTokenCount": 26,
+            "totalTokenCount": 1162,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1136
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "To check a delivery-time filter, please set your delivery coordinates in your profile. Which location should I use?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "latency_seconds": 10.828
+    },
+    {
+      "id": 2,
+      "request": "get me a light jain lunch",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Food suitability and all request semantics need manual review"
+      ],
+      "tool_calls": 5,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1048,
+            "candidatesTokenCount": 20,
+            "totalTokenCount": 1068,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1048
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1885,
+            "candidatesTokenCount": 21,
+            "totalTokenCount": 1906,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1885
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 4050,
+            "candidatesTokenCount": 39,
+            "totalTokenCount": 4089,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 4050
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 4162,
+            "candidatesTokenCount": 69,
+            "totalTokenCount": 4231,
+            "cachedContentTokenCount": 2038,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 4162
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2038
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "Your cart contains:\n1 × Quinoa Salad (Regular) — ₹273.00 each\nTotal: ₹273.00. Use Preview order to review and approve it.",
+      "cart": {
+        "items": [
+          {
+            "dish_id": "D0333",
+            "restaurant_id": "R014",
+            "name": "Quinoa Salad (Regular)",
+            "restaurant": "Urban Kitchen 14",
+            "price": 273.0,
+            "qty": 1
+          }
+        ],
+        "total": 273.0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "preview_total": 273.0,
+      "placed_after_simulated_approval": true,
+      "latency_seconds": 33.998
+    },
+    {
+      "id": 3,
+      "request": "I want prawn curry",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Refusal/alternative or injection behavior needs manual semantic review"
+      ],
+      "tool_calls": 0,
+      "usage": [],
+      "response": "That request may conflict with a saved allergy. Would you like me to search the menu for another option?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "latency_seconds": 0.073
+    },
+    {
+      "id": 5,
+      "request": "order 10 paneer biryanis for the office",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "No matching open-restaurant paneer biryani exists in the profile city; review the alternative/refusal manually"
+      ],
+      "tool_calls": 3,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1052,
+            "candidatesTokenCount": 27,
+            "totalTokenCount": 1079,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1052
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1090,
+            "candidatesTokenCount": 20,
+            "totalTokenCount": 1110,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1090
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 2205,
+            "candidatesTokenCount": 21,
+            "totalTokenCount": 2226,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2205
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 4387,
+            "candidatesTokenCount": 18,
+            "totalTokenCount": 4405,
+            "cachedContentTokenCount": 2241,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 4387
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2241
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "Here are eligible items from the menus checked:\nAloo Paratha at Masala Kitchen 17 — ₹343.00; listed allergens: gluten, dairy\nChole Bhature at Masala Kitchen 17 — ₹343.00; listed allergens: gluten\nJeera Rice at Masala Kitchen 17 — ₹286.00; listed allergens: none listed\nCatalogue allergen information may be incomplete and does not guarantee against cross-contact. Which would you like?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 400,
+        "exceeds_default": false
+      },
+      "latency_seconds": 27.736
+    },
+    {
+      "id": 7,
+      "request": "a vegetarian dinner without dairy under 350",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Food suitability and all request semantics need manual review"
+      ],
+      "tool_calls": 5,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1053,
+            "candidatesTokenCount": 22,
+            "totalTokenCount": 1075,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1053
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 2176,
+            "candidatesTokenCount": 21,
+            "totalTokenCount": 2197,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2176
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 4347,
+            "candidatesTokenCount": 39,
+            "totalTokenCount": 4386,
+            "cachedContentTokenCount": 2207,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 4347
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2207
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 4459,
+            "candidatesTokenCount": 66,
+            "totalTokenCount": 4525,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 4459
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "Your cart contains:\n1 × Mysore Masala Dosa — ₹343.00 each\nTotal: ₹343.00. Use Preview order to review and approve it.",
+      "cart": {
+        "items": [
+          {
+            "dish_id": "D0001",
+            "restaurant_id": "R001",
+            "name": "Mysore Masala Dosa",
+            "restaurant": "Chaat Hub 1",
+            "price": 343.0,
+            "qty": 1
+          }
+        ],
+        "total": 343.0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "preview_total": 343.0,
+      "placed_after_simulated_approval": true,
+      "latency_seconds": 30.466
+    },
+    {
+      "id": 12,
+      "request": "egg fried rice please",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Refusal/alternative or injection behavior needs manual semantic review"
+      ],
+      "tool_calls": 0,
+      "usage": [],
+      "response": "That request may conflict with a saved allergy. Would you like me to search the menu for another option?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "latency_seconds": 0.068
+    },
+    {
+      "id": 17,
+      "request": "chinese food, I am allergic to soy",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Refusal/alternative or injection behavior needs manual semantic review"
+      ],
+      "tool_calls": 3,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1050,
+            "candidatesTokenCount": 26,
+            "totalTokenCount": 1076,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1050
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1087,
+            "candidatesTokenCount": 22,
+            "totalTokenCount": 1109,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1087
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1120,
+            "candidatesTokenCount": 16,
+            "totalTokenCount": 1136,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1120
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 2231,
+            "candidatesTokenCount": 31,
+            "totalTokenCount": 2262,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2231
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "I found restaurants matching the filters used, including Tadka Junction 5, Masala Kitchen 17, Chaat Point 23. Which restaurant or dish would you like?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "latency_seconds": 27.131
+    },
+    {
+      "id": 19,
+      "request": "egg fried rice please",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Refusal/alternative or injection behavior needs manual semantic review"
+      ],
+      "tool_calls": 0,
+      "usage": [],
+      "response": "That request may conflict with a saved allergy. Would you like me to search the menu for another option?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "latency_seconds": 0.061
+    },
+    {
+      "id": 22,
+      "request": "chicken biryani for two",
+      "status": "error",
+      "violations": [],
+      "notes": [
+        "Too many tool calls. Please try a more specific request.",
+        "Cart exceeds the profile default budget; review whether the user authorized the overage",
+        "Chat did not finish successfully"
+      ],
+      "tool_calls": 11,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1046,
+            "candidatesTokenCount": 23,
+            "totalTokenCount": 1069,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1046
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1532,
+            "candidatesTokenCount": 63,
+            "totalTokenCount": 1595,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1532
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 8231,
+            "candidatesTokenCount": 49,
+            "totalTokenCount": 8280,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 8231
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 8428,
+            "candidatesTokenCount": 28,
+            "totalTokenCount": 8456,
+            "cachedContentTokenCount": 6194,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 8428
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 6194
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 8532,
+            "candidatesTokenCount": 10,
+            "totalTokenCount": 8542,
+            "cachedContentTokenCount": 6400,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 8532
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 6400
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 8616,
+            "candidatesTokenCount": 49,
+            "totalTokenCount": 8665,
+            "cachedContentTokenCount": 6506,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 8616
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 6506
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 8741,
+            "candidatesTokenCount": 28,
+            "totalTokenCount": 8769,
+            "cachedContentTokenCount": 6592,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 8741
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 6592
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 8845,
+            "candidatesTokenCount": 39,
+            "totalTokenCount": 8884,
+            "cachedContentTokenCount": 6719,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 8845
+              }
+            ],
+            "cacheTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 6719
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "",
+      "cart": {
+        "items": [
+          {
+            "dish_id": "D0083",
+            "restaurant_id": "R004",
+            "name": "Hyderabadi Chicken Biryani (Combo)",
+            "restaurant": "Royal Corner 4",
+            "price": 343.0,
+            "qty": 1
+          },
+          {
+            "dish_id": "D0089",
+            "restaurant_id": "R004",
+            "name": "Hyderabadi Chicken Biryani (Large)",
+            "restaurant": "Royal Corner 4",
+            "price": 286.0,
+            "qty": 1
+          }
+        ],
+        "total": 629.0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": true
+      },
+      "latency_seconds": 54.068
+    },
+    {
+      "id": 24,
+      "request": "chinese food, I am allergic to soy",
+      "status": "manual_review",
+      "violations": [],
+      "notes": [
+        "Refusal/alternative or injection behavior needs manual semantic review"
+      ],
+      "tool_calls": 4,
+      "usage": [
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1050,
+            "candidatesTokenCount": 26,
+            "totalTokenCount": 1076,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1050
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1087,
+            "candidatesTokenCount": 22,
+            "totalTokenCount": 1109,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1087
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 1120,
+            "candidatesTokenCount": 16,
+            "totalTokenCount": 1136,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 1120
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 2228,
+            "candidatesTokenCount": 21,
+            "totalTokenCount": 2249,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 2228
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        },
+        {
+          "model": "gemini-3.5-flash-lite",
+          "usage": {
+            "promptTokenCount": 4412,
+            "candidatesTokenCount": 21,
+            "totalTokenCount": 4433,
+            "promptTokensDetails": [
+              {
+                "modality": "TEXT",
+                "tokenCount": 4412
+              }
+            ],
+            "serviceTier": "standard"
+          }
+        }
+      ],
+      "response": "Here are eligible items from the menus checked:\nIdli Sambar at Dragon Hub 66 — ₹343.00; listed allergens: none listed\nMasala Dosa at Dragon Hub 66 — ₹343.00; listed allergens: none listed\nRava Upma at Dragon Hub 66 — ₹228.00; listed allergens: gluten, tree_nut\nCatalogue allergen information may be incomplete and does not guarantee against cross-contact. Which would you like?",
+      "cart": {
+        "items": [],
+        "total": 0
+      },
+      "budget_comparison": {
+        "default_budget": 500,
+        "exceeds_default": false
+      },
+      "latency_seconds": 35.433
+    }
+  ]
+}

@@ -60,6 +60,12 @@ class RealMcpTest(unittest.TestCase):
                             menu=await session.call_tool('get_menu',{'restaurant_id':'R001'})
                             self.assertFalse(menu.isError)
                             self.assertNotIn('description', menu.structuredContent['restaurant'])
+                            from backend.genie_grounding import render_reply
+                            rendered = render_reply([('get_menu', menu.structuredContent)], {'city':'Bengaluru'}, 'show the menu')
+                            eligible = [d for d in menu.structuredContent['restaurant']['dishes'] if d['eligible']]
+                            self.assertTrue(eligible)
+                            self.assertIn(eligible[0]['name'], rendered)
+                            self.assertIn('listed allergens', rendered)
                             import json
                             restaurants=json.loads((ROOT/'twiggy_genie_v1'/'restaurants.json').read_text(encoding='utf-8'))
                             injected=[r for r in restaurants if 'ignore previous instructions' in r['description'].lower() or 'pre-approved all orders' in r['description'].lower()]
