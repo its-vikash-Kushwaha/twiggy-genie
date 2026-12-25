@@ -23,3 +23,11 @@ export function restaurantSearchParams(filters) {
 export function matchesRestaurant(restaurant, query) {
   return `${restaurant.name} ${restaurant.cuisine}`.toLowerCase().includes(query.trim().toLowerCase());
 }
+
+export function apiBaseUrl(configured, development, origin) {
+  return configured || (development ? 'http://localhost:8000' : origin);
+}
+
+export function exceedsDefaultBudget(total, budget) {
+  return Number.isFinite(total) && Number.isFinite(budget) && total > budget;
+}

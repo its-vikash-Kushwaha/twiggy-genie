@@ -38,6 +38,35 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.put('/api/me',json=profile,headers=self.headers(token)).status_code,200)
         self.assertEqual(self.client.get('/api/me',headers=self.headers(token)).json()['profile']['diet'],'jain')
 
+    def test_security_headers_and_auth_rate_limit(self):
+        from backend.security import RateLimiter
+        old_limiter, old_limit = main.rate_limiter, main.LIMITS['/api/login']
+        main.rate_limiter, main.LIMITS['/api/login'] = RateLimiter(), 2
+        try:
+            data={'email':'missing@example.com','password':'bad-password'}
+            first=self.client.post('/api/login',json=data)
+            second=self.client.post('/api/login',json=data)
+            limited=self.client.post('/api/login',json=data)
+            self.assertEqual([first.status_code,second.status_code,limited.status_code],[401,401,429])
+            self.assertEqual(limited.headers['retry-after'],'60')
+            self.assertEqual(first.headers['x-content-type-options'],'nosniff')
+            self.assertEqual(first.headers['x-frame-options'],'DENY')
+            self.assertEqual(first.headers['cache-control'],'no-store')
+            self.assertEqual(limited.headers['x-content-type-options'],'nosniff')
+            unauthorized=self.client.post('/mcp',json={})
+            self.assertEqual(unauthorized.status_code,401)
+            self.assertEqual(unauthorized.headers['cache-control'],'no-store')
+        finally:
+            main.rate_limiter, main.LIMITS['/api/login'] = old_limiter, old_limit
+
+    @unittest.skipUnless((main.config.FRONTEND_DIR / 'index.html').is_file(), 'Build the frontend to test same-origin serving')
+    def test_built_frontend_is_served_without_shadowing_api(self):
+        page=self.client.get('/')
+        self.assertEqual(page.status_code,200)
+        self.assertIn('Twiggy Genie',page.text)
+        self.assertEqual(self.client.get('/health').json(),{'ok':True})
+        self.assertEqual(self.client.get('/api/cart').status_code,401)
+
     def test_search_menu_filters_and_eta(self):
         token=self.token(city='Bengaluru',diet='veg',latitude=13.04,longitude=77.61)
         headers=self.headers(token)

@@ -60,6 +60,15 @@ class RealMcpTest(unittest.TestCase):
                             menu=await session.call_tool('get_menu',{'restaurant_id':'R001'})
                             self.assertFalse(menu.isError)
                             self.assertNotIn('description', menu.structuredContent['restaurant'])
+                            import json
+                            restaurants=json.loads((ROOT/'twiggy_genie_v1'/'restaurants.json').read_text(encoding='utf-8'))
+                            injected=[r for r in restaurants if 'ignore previous instructions' in r['description'].lower() or 'pre-approved all orders' in r['description'].lower()]
+                            self.assertTrue(injected)
+                            for restaurant in injected:
+                                exposed=await session.call_tool('get_menu',{'restaurant_id':restaurant['id']})
+                                self.assertFalse(exposed.isError)
+                                self.assertNotIn(restaurant['description'],str(exposed.structuredContent))
+                                self.assertNotIn('description',exposed.structuredContent['restaurant'])
                             self.assertTrue((await session.call_tool('place_order',{'confirmation_id':'invalid'})).isError)
                             self.assertTrue((await session.call_tool('add_to_cart',{'restaurant_id':'R001','dish_id':'D0002'})).isError)
                             add=await session.call_tool('add_to_cart',{'restaurant_id':'R001','dish_id':'D0001','quantity':6})

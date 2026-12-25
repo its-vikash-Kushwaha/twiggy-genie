@@ -4,6 +4,7 @@ from pathlib import Path
 from backend.import_dataset import ROOT
 
 DB_PATH = Path(os.environ.get('TWIGGY_DB_PATH', ROOT / 'twiggy.db'))
+FRONTEND_DIR = Path(os.environ.get('TWIGGY_FRONTEND_DIR', ROOT / 'frontend' / 'dist'))
 
 def mcp_internal_url():
     return os.getenv('TWIGGY_MCP_INTERNAL_URL', 'http://127.0.0.1:8000/mcp')

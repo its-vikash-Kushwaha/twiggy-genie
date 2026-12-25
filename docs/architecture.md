@@ -8,4 +8,6 @@ Backend modules separate configuration (`config.py`), SQLite setup (`database.py
 
 An order preview validates the current profile and menu state and stores a snapshot tied to the authenticated user with a five-minute expiry. Cart and profile updates invalidate previews. Placement obtains a SQLite write lock, repeats validation, checks the snapshot and high-total confirmation, creates the order, clears the cart and consumes the confirmation in one transaction. Replays and concurrent duplicates cannot create a second order.
 
-Restaurant text is untrusted input and must never become agent instructions. Later stages will enforce ordering constraints in the backend rather than relying on the model.
+Restaurant text is untrusted input and must never become agent instructions. Backend cart and checkout operations enforce profile diet, allergens, restaurant availability, ownership, and confirmation independently of the model. Prompt-level protections are not a guarantee against every injection; human review and further adversarial evaluations are still needed.
+
+The optional container serves the React build and API from the same origin. A bounded per-process limiter and basic response headers provide a local abuse baseline, but a production deployment still needs shared ingress rate limits, HTTPS, durable storage, monitoring, and security review. See [deployment.md](deployment.md).

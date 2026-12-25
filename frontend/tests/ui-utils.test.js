@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant} from '../src/ui-utils.js';
+import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget} from '../src/ui-utils.js';
 
 test('stream events survive fragmented chunks and preserve the remainder', () => {
   const first = splitEvents('event: text\ndata: {"text":"Hello');
@@ -34,4 +34,16 @@ test('restaurant filters send only selected values and search names or cuisines'
   assert.equal(matchesRestaurant(restaurant, '  CHAAT '), true);
   assert.equal(matchesRestaurant(restaurant, 'indian'), true);
   assert.equal(matchesRestaurant(restaurant, 'pizza'), false);
+});
+
+test('production uses the current origin unless an API URL is configured', () => {
+  assert.equal(apiBaseUrl('', false, 'https://twiggy.example'), 'https://twiggy.example');
+  assert.equal(apiBaseUrl('', true, 'http://localhost:5173'), 'http://localhost:8000');
+  assert.equal(apiBaseUrl('https://api.example', false, 'https://twiggy.example'), 'https://api.example');
+});
+
+test('default-budget warning appears only above the saved amount', () => {
+  assert.equal(exceedsDefaultBudget(572,500),true);
+  assert.equal(exceedsDefaultBudget(500,500),false);
+  assert.equal(exceedsDefaultBudget(100,undefined),false);
 });

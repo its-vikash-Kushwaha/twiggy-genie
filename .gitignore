@@ -6,3 +6,5 @@ __pycache__/
 .env
 dataset-download.zip
 dist/
+evals/results*.json
+!evals/results-reviewed.json
