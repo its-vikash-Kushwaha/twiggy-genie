@@ -3,6 +3,7 @@ import hmac
 import json
 import secrets
 import sqlite3
+import psycopg
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
@@ -47,7 +48,7 @@ def signup(body: Signup):
         uid = secrets.token_hex(16)
         try:
             db.execute('INSERT INTO users VALUES (?,?,?,?)', (uid, email, hash_password(body.password), body.profile.model_dump_json()))
-        except sqlite3.IntegrityError:
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
             raise HTTPException(409, 'Account already exists')
         token = issue_token(db, uid)
     return {'token': token}
@@ -74,6 +75,7 @@ def me(user=Depends(current_user)):
 @router.put('/api/me')
 def update_profile(profile: Profile, user=Depends(current_user)):
     with closing(connect()) as db, db:
+        db.execute('BEGIN IMMEDIATE')
         db.execute('UPDATE users SET profile=? WHERE id=?', (profile.model_dump_json(), user['id']))
         db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
     return {'id': user['id'], 'email': user['email'], 'profile': profile}

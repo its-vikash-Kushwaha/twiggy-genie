@@ -1,8 +1,8 @@
 # Deployment preparation
 
-No live deployment has been performed or verified. The environment had no usable AWS credentials when last checked, and no hosting provider or spending limit has been selected. The Dockerfile is a deployment starting point, not a tested or production-ready deployment.
+No live deployment has been performed or verified. A Vercel and Supabase path is prepared in [Vercel setup](vercel.md); the Dockerfile is a separate deployment starting point and has not been built in this environment.
 
-For an environment with Docker, build from the repository root with `docker build -t twiggy-genie .`. Provide the Gemini key through the host's secret manager, mount persistent writable storage at `/data`, expose container port 8000 through HTTPS, and keep `TWIGGY_MCP_INTERNAL_URL` pointed at the internal endpoint. Set `TWIGGY_MCP_ALLOWED_HOSTS` to include both the actual public Host header and `127.0.0.1:*`; set `TWIGGY_MCP_ALLOWED_ORIGINS` to explicitly approved browser origins. Never place a key in the image, Git history, or a public URL.
+For an environment with Docker, build from the repository root with `docker build -t twiggy-genie .`. Provide the Gemini key through the host's secret manager, mount persistent writable storage at `/data`, and expose container port 8000 through HTTPS. Genie calls the authenticated MCP endpoint through an in-process ASGI transport. Set `TWIGGY_MCP_ALLOWED_HOSTS` to include the actual public Host header; set `TWIGGY_MCP_ALLOWED_ORIGINS` to explicitly approved browser origins. Never place a key in the image, Git history, or a public URL.
 
 The React production build defaults to the current origin; for a separate frontend/API deployment, supply `VITE_API_URL` at build time and configure the API's CORS allowlist accordingly. The current CORS allowlist only permits local Vite origins, so same-origin hosting is the supported default.
 

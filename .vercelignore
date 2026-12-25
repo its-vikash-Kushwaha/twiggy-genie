@@ -1,0 +1,11 @@
+.git
+.venv
+.test-postgres
+test-postgres.log
+.env
+.env.*
+*.db
+frontend/node_modules
+frontend/dist
+__pycache__
+evals/results*.json

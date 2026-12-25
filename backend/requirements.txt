@@ -2,3 +2,4 @@ fastapi==0.168.5
 starlette==1.11.2
 uvicorn[standard]==0.34.2
 mcp==1.30.0
+psycopg[binary]==3.3.10

@@ -37,7 +37,7 @@ def restaurants(city: str | None = None, cuisine: str | None = None, veg: bool |
     if max_eta is not None and (profile.get('latitude') is None or profile.get('longitude') is None):
         raise HTTPException(422, 'Set profile latitude and longitude to filter by delivery ETA')
     with closing(connect()) as db:
-        rows = db.execute('SELECT * FROM restaurants WHERE city = ? COLLATE NOCASE', (city or profile['city'],)).fetchall()
+        rows = db.execute('SELECT * FROM restaurants WHERE LOWER(city) = LOWER(?)', (city or profile['city'],)).fetchall()
         result = []
         for r in rows:
             if cuisine and cuisine.casefold() not in r['cuisine'].casefold(): continue

@@ -46,8 +46,12 @@ def event(kind, data):
 
 @asynccontextmanager
 async def mcp_session(authorization):
-    url = config.mcp_internal_url()
-    async with httpx.AsyncClient(headers={'Authorization':authorization}, timeout=30, trust_env=False) as client:
+    # Use the same ASGI app in-process: serverless instances have no listener at
+    # 127.0.0.1. Requests still traverse MCP HTTP authentication and transport.
+    from backend.main import app
+    url = 'http://127.0.0.1:8000/mcp'
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, headers={'Authorization':authorization}, timeout=30, trust_env=False) as client:
         async with streamable_http_client(url, http_client=client) as (read, write, _):
             async with ClientSession(read, write) as session:
                 await session.initialize()

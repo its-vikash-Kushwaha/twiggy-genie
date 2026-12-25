@@ -2,6 +2,11 @@ node_modules/
 __pycache__/
 *.pyc
 .venv/
+.test-postgres/
+test-postgres.log
+.vercel/
+.env.*
+!.env.example
 *.db
 .env
 dataset-download.zip

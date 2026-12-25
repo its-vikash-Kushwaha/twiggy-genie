@@ -225,6 +225,9 @@ def main():
             sock.bind(('127.0.0.1',0)); port=sock.getsockname()[1]
         base=f'http://127.0.0.1:{port}'
         env=dict(os.environ,TWIGGY_DB_PATH=str(db_path),TWIGGY_MCP_INTERNAL_URL=base+'/mcp',TWIGGY_MODEL_MIN_INTERVAL_SECONDS=str(args.model_interval))
+        # Evaluation must never write to an inherited hosted or production DB.
+        env.pop('DATABASE_URL', None)
+        env.pop('VERCEL', None)
         process=subprocess.Popen([sys.executable,'-m','uvicorn','backend.main:app','--host','127.0.0.1','--port',str(port),'--log-level','error'],cwd=ROOT,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
         results=[existing[key] for key in sorted(existing)]
         try:
