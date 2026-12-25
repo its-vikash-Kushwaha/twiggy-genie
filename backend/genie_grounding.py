@@ -7,6 +7,33 @@ def label(value):
     return re.sub(r'[\x00-\x1f\x7f]+', ' ', str(value)).strip()[:120]
 
 
+def relevant_options(options, message):
+    """Apply only constraints we can verify from catalogue names and prices.
+
+    These are conservative filters, not a complete natural-language parser.
+    """
+    text = message.casefold()
+    constraints = False
+    if re.search(r'\bdesserts?\b', text):
+        constraints = True
+        dessert_words = ('custard', 'cake', 'ice cream', 'brownie', 'kulfi', 'kheer', 'halwa', 'gulab jamun', 'rasgulla', 'rasmalai', 'shrikhand', 'barfi', 'jalebi', 'pudding', 'payasam', 'chikki', 'sweet', 'dessert')
+        options = [(r,d) for r,d in options if 'dessert' in str(r.get('cuisine','')).casefold() or any(w in str(d.get('name','')).casefold() for w in dessert_words)]
+    if re.search(r'\bbiryanis?\b', text):
+        constraints = True
+        options = [(r,d) for r,d in options if 'biryani' in str(d.get('name','')).casefold()]
+        for term in ('chicken','paneer'):
+            if re.search(r'\b' + term + r'\b', text):
+                options = [(r,d) for r,d in options if term in str(d.get('name','')).casefold()]
+    if re.search(r'\bchinese\b', text):
+        constraints = True
+        options = [(r,d) for r,d in options if 'chinese' in str(r.get('cuisine','')).casefold()]
+    limit = re.search(r'\b(?:under|below|less than)\s*(?:₹|rs\.?\s*)?\s*(\d+(?:\.\d+)?)', text)
+    if limit:
+        constraints = True
+        options = [(r,d) for r,d in options if float(d['price']) <= float(limit.group(1))]
+    return options, constraints
+
+
 def render_reply(observations, profile, message):
     """Render conservative, scoped facts; an empty filtered search is not absence.
 
@@ -42,6 +69,7 @@ def render_reply(observations, profile, message):
         for dish in restaurant.get('dishes', []):
             if dish.get('eligible') is True:
                 options.append((restaurant, dish))
+    options, constrained = relevant_options(options, message)
     if options:
         lines = []
         for restaurant, dish in options[:3]:
@@ -49,6 +77,9 @@ def render_reply(observations, profile, message):
             lines.append(f"{label(dish['name'])} at {label(restaurant['name'])} — ₹{float(dish['price']):.2f}; listed allergens: {allergens}")
         return ('Here are items eligible for your saved profile from the menus checked (they may not match every detail of your request):\n' + '\n'.join(lines) +
                 '\nCatalogue allergen information may be incomplete and does not guarantee against cross-contact. Which would you like?')
+
+    if constrained and any(name == 'get_menu' for name, _ in observations):
+        return 'I could not verify a matching option in the menus I checked. Would you like to broaden the search?'
 
     searches = [result for name, result in observations if name == 'search_restaurants']
     if searches:

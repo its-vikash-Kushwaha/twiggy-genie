@@ -44,6 +44,19 @@ class GroundingTest(unittest.TestCase):
         self.assertIn('2 × Dosa', reply)
         self.assertIn('Preview order', reply)
 
+    def test_specific_food_and_price_do_not_show_unrelated_menu_items(self):
+        restaurant = {'name':'Kitchen','city':'Pune','is_open':True,'cuisine':'Street Food','dishes':[
+            {'name':'Bhel Puri','price':100,'allergens':[],'eligible':True},
+            {'name':'Fruit Custard','price':160,'allergens':[],'eligible':True}]}
+        reply = genie_grounding.render_reply([('get_menu',{'restaurant':restaurant})],self.profile,'dessert under 150')
+        self.assertNotIn('Bhel Puri',reply)
+        self.assertNotIn('Fruit Custard',reply)
+        self.assertIn('menus I checked',reply)
+        restaurant['dishes'][1]['price'] = 120
+        reply = genie_grounding.render_reply([('get_menu',{'restaurant':restaurant})],self.profile,'dessert under 150')
+        self.assertIn('Fruit Custard',reply)
+        self.assertNotIn('Bhel Puri',reply)
+
     def test_model_hallucination_is_not_streamed(self):
         class Response:
             status_code = 200
