@@ -7,13 +7,13 @@ from contextlib import closing
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from backend import main
+from backend import database, main
 
 class ApiTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        main.DB_PATH = Path(cls.tmp.name) / 'test.db'
+        database.DB_PATH = Path(cls.tmp.name) / 'test.db'
         cls.client = TestClient(main.app)
         cls.client.__enter__()
 

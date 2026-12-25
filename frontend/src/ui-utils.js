@@ -15,3 +15,11 @@ export function parseEventBlock(block) {
 export function formatPrice(value) {
   return '₹' + new Intl.NumberFormat('en-IN', {maximumFractionDigits: 2}).format(Number(value) || 0);
 }
+
+export function restaurantSearchParams(filters) {
+  return new URLSearchParams(Object.entries(filters).filter(([key, value]) => key === 'veg' ? value === true : value !== ''));
+}
+
+export function matchesRestaurant(restaurant, query) {
+  return `${restaurant.name} ${restaurant.cuisine}`.toLowerCase().includes(query.trim().toLowerCase());
+}

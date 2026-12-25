@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {splitEvents, parseEventBlock, formatPrice} from '../src/ui-utils.js';
+import {splitEvents, parseEventBlock, formatPrice, restaurantSearchParams, matchesRestaurant} from '../src/ui-utils.js';
 
 test('stream events survive fragmented chunks and preserve the remainder', () => {
   const first = splitEvents('event: text\ndata: {"text":"Hello');
@@ -21,4 +21,17 @@ test('CRLF event streams and missing fields are handled', () => {
 test('prices use Indian grouping and retain fractional amounts', () => {
   assert.equal(formatPrice(123456.5), '₹1,23,456.5');
   assert.equal(formatPrice(0), '₹0');
+});
+
+test('restaurant filters send only selected values and search names or cuisines', () => {
+  const filters = {cuisine:'South Indian', max_price:'300', min_rating:'', max_eta:'', veg:true};
+  const params = restaurantSearchParams(filters);
+  assert.equal(params.get('veg'), 'true');
+  assert.equal(params.get('max_price'), '300');
+  assert.equal(params.has('min_rating'), false);
+  assert.equal(restaurantSearchParams({...filters,veg:false}).has('veg'), false);
+  const restaurant = {name:'Chaat Hub 1', cuisine:'South Indian'};
+  assert.equal(matchesRestaurant(restaurant, '  CHAAT '), true);
+  assert.equal(matchesRestaurant(restaurant, 'indian'), true);
+  assert.equal(matchesRestaurant(restaurant, 'pizza'), false);
 });
