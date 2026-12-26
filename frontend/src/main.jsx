@@ -4,6 +4,9 @@ import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, match
 import VoiceControls from './VoiceControls.jsx';
 import {GroupOrder, MealSuggestions} from './BonusPanels.jsx';
 import './style.css';
+import './workspace.css';
+import cuisineAtlas from './assets/cuisine-atlas.webp';
+import specialtyAtlas from './assets/specialty-atlas.webp';
 
 const API = apiBaseUrl(import.meta.env.VITE_API_URL, import.meta.env.DEV, window.location.origin);
 
@@ -29,6 +32,9 @@ const paths = {
   sliders: 'M4 7h10m4 0h2M4 17h2m4 0h10M14 4v6M10 14v6',
   clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 4v5l3 2',
   check: 'm5 12 4 4L19 6',
+  pin: 'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0zm-5 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0z',
+  fork: 'M4 3v6c0 2 1 3 3 3s3-1 3-3V3M7 3v18m12 0V3c-3 2-4 5-4 9h4',
+
 };
 function Icon({name, size = 18, className = ''}) { return <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>; }
 function Brand() { return <div className="brand"><span className="brand-mark"><Icon name="spark" size={19}/></span><span>Twiggy<span className="brand-accent"> Genie</span></span></div>; }
@@ -74,28 +80,97 @@ function ToolMessage({message}) {
 function Chat({messages, busy, onSend}) {
   const [text,setText]=useState(''); const conversationRef=useRef(null);
   const latestReply = messages.findLast(message => message.role === 'assistant')?.text;
-  useEffect(()=>{if(conversationRef.current)conversationRef.current.scrollTop=conversationRef.current.scrollHeight;},[messages,busy]);
-  function submit(e) {e.preventDefault(); const value=text.trim(); if (!value || busy) return; setText(''); onSend(value);}
-  return <section className="chat-panel" aria-labelledby="chat-title"><div className="chat-header"><div className="assistant-avatar"><Icon name="spark" size={21}/></div><div><div className="chat-heading"><h2 id="chat-title">Genie</h2><span className="online-dot"/></div><p>Your food-finding companion</p></div><div className="chat-header-badge"><Icon name="spark" size={13}/> HERE TO HELP</div><a className="mobile-cart-link" href="#cart-title"><Icon name="bag" size={15}/> View cart</a></div>
-    <div className="conversation" ref={conversationRef} aria-live="polite" aria-relevant="additions text"><div className="conversation-date">YOUR CONVERSATION</div>{messages.map(message => message.role==='tool' ? <ToolMessage key={message.id} message={message}/> : <div key={message.id} className={'message-row '+message.role}><div className="message-avatar">{message.role==='assistant'?<Icon name="spark" size={15}/>:<Icon name="user" size={15}/>}</div><div className="message-content"><span className="message-label">{message.role==='assistant'?'GENIE':'YOU'}</span><div className="message-bubble">{message.text}</div></div></div>)}{busy && <div className="typing" role="status"><span/><span/><span/><span className="sr-only">Genie is working</span></div>}</div>
-    <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="genie-message">Message Genie</label><input id="genie-message" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} placeholder="Ask me anything about food…"/><button aria-label="Send message" className="send-button" disabled={busy||!text.trim()}><Icon name="send" size={19}/></button></form><VoiceControls busy={busy} reply={latestReply} onTranscript={value => setText(value.slice(0, 2000))}/><div className="prompt-chips" aria-label="Example requests"><span>TRY ASKING</span>{['Something spicy under ₹300','What’s in my cart?','₹350 ke andar kuch veg dikhao'].map(example=><button key={example} type="button" disabled={busy} onClick={()=>onSend(example)}>{example} <span aria-hidden="true">↗</span></button>)}</div></div>
+  const followConversation = useRef(true);
+  useEffect(() => {
+    const log = conversationRef.current;
+    if (log && followConversation.current) log.scrollTop = log.scrollHeight;
+  }, [messages, busy]);
+  function sendFromChat(value) {
+    followConversation.current = true;
+    onSend(value);
+  }
+  function submit(e) {e.preventDefault(); const value=text.trim(); if (!value || busy) return; setText(''); sendFromChat(value);}
+  return <section className="chat-panel" aria-labelledby="chat-title">
+    <div className="chat-header">
+      <div className="assistant-avatar"><Icon name="spark" size={22}/></div>
+      <div><h2 id="chat-title" tabIndex={-1}>Ask Genie</h2><p>Find dishes that fit your preferences</p></div>
+    </div>
+    <div className="conversation" ref={conversationRef} role="log" aria-label="Genie conversation"
+      onScroll={event => {
+        const log = event.currentTarget;
+        followConversation.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+      }}>
+      {messages.map(message => message.role==='tool' ? <ToolMessage key={message.id} message={message}/> :
+        <div key={message.id} className={'message-row '+message.role}>
+          <div className="message-avatar"><Icon name={message.role==='assistant'?'spark':'user'} size={15}/></div>
+          <div className="message-content">
+            <span className="message-label">{message.role==='assistant'?'Genie':'You'}</span>
+            <div className="message-bubble">{message.text}</div>
+          </div>
+        </div>)}
+      {busy && <div className="typing" role="status"><span/><span/><span/><span className="sr-only">Genie is working</span></div>}
+    </div>
+    <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="genie-message">Message Genie</label><input id="genie-message" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} placeholder="Ask Genie about a dish…"/><button aria-label="Send message" className="send-button" disabled={busy||!text.trim()}><Icon name="send" size={19}/></button></form><VoiceControls busy={busy} reply={latestReply} onTranscript={value => setText(value.slice(0, 2000))}/><div className="prompt-chips" aria-label="Example requests">{['Something spicy under ₹300','What’s in my cart?','₹350 ke andar kuch veg dikhao'].map(example=><button key={example} type="button" disabled={busy} onClick={()=>sendFromChat(example)}>{example} <span aria-hidden="true">↗</span></button>)}</div></div>
   </section>;
 }
 
 function Cart({cart, profile, loading, busy, error, onQuantity, onPreview, previewBusy}) {
   const count=cart.items.reduce((sum,item)=>sum+item.qty,0);
-  return <aside className="cart-panel" aria-labelledby="cart-title"><div className="cart-top"><div><p className="overline">YOUR ORDER</p><h2 id="cart-title">The cart <span>{count}</span></h2></div><div className="cart-icon"><Icon name="bag" size={21}/></div></div>
-    <p className="cart-subtitle">A little closer to something delicious.</p><div className="cart-divider"/>
-    <Alert message={error}/>{loading ? <div className="cart-empty" role="status">Loading your cart…</div> : cart.items.length===0 ? <div className="cart-empty"><div className="empty-icon"><Icon name="bag" size={26}/></div><h3>Your cart is taking a breather</h3><p>Ask Genie for a recommendation or browse restaurants to get started.</p></div> : <div className="cart-items">{cart.items.map(item=><div className="cart-item" key={item.dish_id}><div className="dish-mark" aria-hidden="true">✳</div><div className="cart-item-content"><div className="item-heading"><h3>{item.name}</h3><strong>{formatPrice(item.price*item.qty)}</strong></div><p>{item.restaurant}</p><div className="item-bottom"><span>{formatPrice(item.price)} each</span><div className="stepper" aria-label={`Quantity for ${item.name}`}><button aria-label={`Remove one ${item.name}`} disabled={busy} onClick={()=>onQuantity(item,item.qty-1)}><Icon name="minus" size={13}/></button><span aria-live="polite">{item.qty}</span><button aria-label={`Add one ${item.name}`} disabled={busy||item.qty>=20} onClick={()=>onQuantity(item,item.qty+1)}><Icon name="plus" size={13}/></button></div></div></div></div>)}</div>}
-    <div className="cart-summary"><div className="preference-note"><span className="preference-icon">◉</span><span><b>Your preferences</b><br/>{profile.diet}{profile.allergens.length ? ` · Avoiding ${profile.allergens.join(', ')}` : ' · No allergens listed'}</span></div><div className="total-line"><span>Subtotal</span><strong>{formatPrice(cart.total)}</strong></div><p className="total-caption">Based on the items currently in your cart.</p><button className="button primary full checkout" disabled={!cart.items.length||loading||busy||previewBusy} onClick={onPreview}>{previewBusy?'Preparing preview…':'Review your order'}<Icon name="arrow"/></button><p className="safe-note">You’ll review everything before placing an order.</p></div>
+  return <aside className="cart-panel" aria-labelledby="cart-title"><div className="cart-top"><h2 id="cart-title" tabIndex={-1}>Your cart <span>{count}</span></h2><div className="cart-icon"><Icon name="bag" size={21}/></div></div>
+    <div className="cart-divider"/>
+    <Alert message={error}/>{loading ? <div className="cart-empty" role="status">Loading your cart…</div> : cart.items.length===0 ? <div className="cart-empty"><div className="empty-icon"><Icon name="bag" size={26}/></div><h3>Your cart is empty</h3><p>Ask Genie for a recommendation or browse restaurants to get started.</p></div> : <div className="cart-items">{cart.items.map(item=><div className="cart-item" key={item.dish_id}><div className="dish-mark"><Icon name="fork" size={17}/></div><div className="cart-item-content"><div className="item-heading"><h3>{item.name}</h3><strong>{formatPrice(item.price*item.qty)}</strong></div><p>{item.restaurant}</p><div className="item-bottom"><span>{formatPrice(item.price)} each</span><div className="stepper" aria-label={`Quantity for ${item.name}`}><button aria-label={`Remove one ${item.name}`} disabled={busy} onClick={()=>onQuantity(item,item.qty-1)}><Icon name="minus" size={13}/></button><span aria-live="polite">{item.qty}</span><button aria-label={`Add one ${item.name}`} disabled={busy||item.qty>=20} onClick={()=>onQuantity(item,item.qty+1)}><Icon name="plus" size={13}/></button></div></div></div></div>)}</div>}
+    <div className="cart-summary"><div className="preference-note"><span className="preference-icon">◉</span><span><b>Your preferences</b><br/>{profile.diet}{profile.allergens.length ? ` · Avoiding ${profile.allergens.join(', ')}` : ' · No allergens listed'}</span></div><div className="total-line"><span>Estimated total</span><strong>{formatPrice(cart.total)}</strong></div><button className="button primary full checkout" disabled={!cart.items.length||loading||busy||previewBusy} onClick={onPreview}>{previewBusy?'Preparing preview…':'Review your order'}<Icon name="arrow"/></button><p className="safe-note">You’ll review everything before placing an order.</p></div>
   </aside>;
 }
 
 function Preview({preview, stage, budget, busy, error, onApprove, onCancel}) {
-  const dialogRef=useRef(null), previousFocus=useRef(null);
-  useEffect(()=>{previousFocus.current=document.activeElement;dialogRef.current?.focus();return()=>previousFocus.current?.focus();},[]);
-  useEffect(()=>{function key(e){if(e.key==='Escape'&&!busy)onCancel();if(e.key==='Tab'&&dialogRef.current){const controls=[...dialogRef.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),[tabindex="0"]')];if(!controls.length){e.preventDefault();dialogRef.current.focus();return;}const first=controls[0],last=controls.at(-1);if(e.shiftKey&&(document.activeElement===first||!dialogRef.current.contains(document.activeElement))){e.preventDefault();last.focus()}else if(!e.shiftKey&&(document.activeElement===last||!dialogRef.current.contains(document.activeElement))){e.preventDefault();first.focus()}}}document.addEventListener('keydown',key);return()=>document.removeEventListener('keydown',key);},[busy,onCancel]);
-  return <div className="modal-backdrop"><section className="review-modal" role="dialog" aria-modal="true" aria-labelledby="review-title" tabIndex={-1} ref={dialogRef}><div className="modal-top"><div className="review-icon"><Icon name="bag" size={21}/></div><button className="close-button" aria-label="Cancel order review" disabled={busy} onClick={onCancel}>×</button></div><p className="overline">ONE LAST LOOK</p><h2 id="review-title">{stage==='high'?'One more confirmation':'Review your order'}</h2><p className="muted">{stage==='high'?'Your order is over ₹2,000. Please confirm the higher total separately.':'Make sure everything looks good before placing your order.'}</p><div className="review-items">{preview.items.map(item=><div key={item.dish_id}><span><b>{item.qty} ×</b> {item.name}<small>{item.restaurant}</small></span><strong>{formatPrice(item.price*item.qty)}</strong></div>)}</div><div className="review-total"><span>Order total</span><strong>{formatPrice(preview.total)}</strong></div>{exceedsDefaultBudget(preview.total,budget)&&<div className="high-warning"><b>Above your default budget</b><br/>Your saved budget is {formatPrice(budget)}. Review the total before deciding.</div>}{stage==='high'&&<div className="high-warning"><b>Additional confirmation required</b><br/>This is a separate approval for an order above ₹2,000.</div>}<Alert message={error}/><button className="button primary full" disabled={busy} onClick={onApprove}>{busy?'Processing…':stage==='high'?'Confirm higher total':'Yes, place order'}<Icon name="arrow"/></button><button className="button secondary full" disabled={busy} onClick={onCancel}>Not yet</button><p className="safe-note">Your order is only placed after you confirm.</p></section></div>;
+  const dialogRef = useRef(null);
+  const titleRef = useRef(null);
+  const high = stage === 'high';
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const trigger = document.activeElement;
+    dialog.showModal();
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      dialog.close();
+      document.body.style.overflow = originalOverflow;
+      trigger?.focus();
+    };
+  }, []);
+  useEffect(() => { titleRef.current?.focus(); }, [high]);
+
+  return <dialog className={high ? 'review-modal high-total' : 'review-modal'} aria-labelledby="review-title" ref={dialogRef}
+    onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
+    <div className="review-header">
+      <div className="review-icon"><Icon name="bag" size={22}/></div>
+      <button type="button" className="close-button" aria-label="Cancel order review" disabled={busy} onClick={onCancel}>×</button>
+      <h2 id="review-title" tabIndex={-1} ref={titleRef}>{high?'Confirm the higher total':'Review your order'}</h2>
+      <p className="muted">{high
+        ? 'Your total is over ₹2,000. One more approval is required to place this order.'
+        : 'Check the dishes, quantities and total before placing your simulated order.'}</p>
+    </div>
+    <div className="review-content">
+      <ul className="review-items">{preview.items.map(item =>
+        <li key={item.dish_id}>
+          <span className="review-qty">{item.qty}×</span>
+          <span className="review-dish"><b>{item.name}</b><small>{item.restaurant}</small></span>
+          <strong>{formatPrice(item.price*item.qty)}</strong>
+        </li>)}</ul>
+      {exceedsDefaultBudget(preview.total,budget)&&<div className="high-warning">
+        <b>Above your saved budget</b><p>Your default budget is {formatPrice(budget)}.</p>
+      </div>}
+      <Alert message={error}/>
+    </div>
+    <div className="review-actions">
+      <div className="review-total"><span>Order total</span><strong>{formatPrice(preview.total)}</strong></div>
+      <button className="button primary full" disabled={busy} onClick={onApprove}>
+        {busy?'Processing…':high?'Confirm higher total':'Yes, place order'}<Icon name="arrow"/>
+      </button>
+      <button className="button secondary full" disabled={busy} onClick={onCancel}>Back to cart</button>
+    </div>
+  </dialog>;
 }
 
 function Preferences({profile, onSaved}) {
@@ -105,14 +180,52 @@ function Preferences({profile, onSaved}) {
   return <details className="settings-card"><summary><span><Icon name="user"/> Your preferences</span><Icon name="chevron"/></summary><form onSubmit={save}><p>Genie uses these to help keep your choices suitable.</p><div className="form-grid"><label>City<input value={draft.city} required onChange={e=>setDraft({...draft,city:e.target.value})}/></label><label>Address<input value={draft.address} onChange={e=>setDraft({...draft,address:e.target.value})}/></label><label>Diet<select value={draft.diet} onChange={e=>setDraft({...draft,diet:e.target.value})}>{['veg','jain','eggetarian','nonveg'].map(x=><option key={x} value={x}>{x}</option>)}</select></label><label>Allergens <small>(comma separated)</small><input value={allergens} onChange={e=>setAllergens(e.target.value)} placeholder="e.g. peanuts, dairy"/></label><label>Default budget (₹)<input type="number" min="0" max="100000" value={draft.budget} onChange={e=>setDraft({...draft,budget:e.target.value})}/></label><label>Latitude<input type="number" step="any" min="-90" max="90" value={draft.latitude??''} onChange={e=>setDraft({...draft,latitude:e.target.value})}/></label><label>Longitude<input type="number" step="any" min="-180" max="180" value={draft.longitude??''} onChange={e=>setDraft({...draft,longitude:e.target.value})}/></label></div><p className="helper">Coordinates are needed for delivery-time estimates.</p><Alert message={error}/>{saved&&<p role="status" className="success-text">Preferences saved.</p>}<button className="button secondary" disabled={busy}>{busy?'Saving…':'Save preferences'}</button></form></details>;
 }
 
+const cuisineImages = {
+  'North Indian': [cuisineAtlas, 'top-left'],
+  'South Indian': [cuisineAtlas, 'top-right'],
+  Chinese: [cuisineAtlas, 'bottom-left'],
+  'Street Food': [cuisineAtlas, 'bottom-right'],
+  Biryani: [specialtyAtlas, 'top-left'],
+  Healthy: [specialtyAtlas, 'top-right'],
+  Seafood: [specialtyAtlas, 'bottom-left'],
+  Desserts: [specialtyAtlas, 'bottom-right'],
+};
+const restaurantPageSize = 6;
+
+function RestaurantCard({restaurant, busy, onOpen, priority}) {
+  const {id, name, cuisine, is_open, rating, eta} = restaurant;
+  const photo = cuisineImages[cuisine];
+  return <article className="restaurant-card">
+    <div className={`restaurant-art ${photo?.[1] ?? ''}`}>
+      {photo
+        ? <img className="cuisine-photo" src={photo[0]} alt="" loading={priority ? 'eager' : 'lazy'} decoding="async"/>
+        : <span className="cuisine-symbol"><Icon name="fork" size={36}/></span>}
+      <span className={'restaurant-state '+(is_open?'open':'closed')}>{is_open?'Open':'Closed'}</span>
+    </div>
+    <div className="restaurant-body">
+      <div className="restaurant-name">
+        <h3>{name}</h3>
+        <span className="rating" aria-label={`Rated ${rating} out of 5`}>★ {rating}</span>
+      </div>
+      <p>{cuisine}</p>
+      <div className="restaurant-meta">
+        <span><Icon name="clock" size={15}/>{eta!=null?`${eta} min`:'ETA unavailable'}</span>
+        <button type="button" className="button text-button" disabled={!!busy} onClick={event => onOpen(restaurant, event.currentTarget)}
+          aria-label={`View menu for ${name}`}>{busy===id?'Loading…':'View menu'}<Icon name="arrow" size={15}/></button>
+      </div>
+    </div>
+  </article>;
+}
+
 function Browse({onCartChange, city}) {
   const [filters,setFilters]=useState({cuisine:'',max_price:'',min_rating:'',max_eta:'',veg:false});
   const [results,setResults]=useState(null), [menu,setMenu]=useState(null), [busy,setBusy]=useState(''), [error,setError]=useState('');
   const [query,setQuery]=useState(''), [menuQuery,setMenuQuery]=useState(''), [added,setAdded]=useState('');
-  const searchVersion=useRef(0), menuHeading=useRef(null);
+  const [visibleCount, setVisibleCount] = useState(restaurantPageSize);
+  const searchVersion=useRef(0), menuHeading=useRef(null), menuTrigger=useRef(null);
   async function search(e) {
     const version=++searchVersion.current;
-    e?.preventDefault();setBusy('search');setError('');setMenu(null);setResults(null);setAdded('');
+    e?.preventDefault();setVisibleCount(restaurantPageSize);setBusy('search');setError('');setMenu(null);setResults(null);setAdded('');
     try {
       const params=restaurantSearchParams(filters);
       const found=await request('/api/restaurants?'+params);
@@ -120,16 +233,38 @@ function Browse({onCartChange, city}) {
     } catch(err){if(version===searchVersion.current)setError(err.message)} finally{if(version===searchVersion.current)setBusy('')}
   }
   useEffect(()=>{search();},[city]);
-  useEffect(()=>{if(menu)menuHeading.current?.focus({preventScroll:true});},[menu]);
-  async function openMenu(r) {setBusy(r.id);setError('');setMenuQuery('');setAdded('');try {setMenu(await request('/api/restaurants/'+r.id+'/menu'))}catch(err){setError(err.message)}finally{setBusy('')}}
+  useEffect(()=>{if(menu)menuHeading.current?.focus();},[menu]);
+  async function openMenu(r, trigger) {menuTrigger.current = trigger; setBusy(r.id);setError('');setMenuQuery('');setAdded('');try {setMenu(await request('/api/restaurants/'+r.id+'/menu'))}catch(err){setError(err.message)}finally{setBusy('')}}
   async function add(d) {setBusy(d.id);setError('');setAdded('');try {onCartChange(await request('/api/cart',{method:'POST',body:JSON.stringify({restaurant_id:menu.id,dish_id:d.id,qty:1})}));setAdded(`${d.name} added to your cart.`);}catch(err){setError(err.message)}finally{setBusy('')}}
+  function backToRestaurants() {
+    const triggerLabel = menuTrigger.current?.getAttribute('aria-label');
+    setMenu(null); setError(''); setAdded('');
+    requestAnimationFrame(() => {
+      const buttons = document.querySelectorAll('.restaurant-card button');
+      [...buttons].find(button => button.getAttribute('aria-label') === triggerLabel)?.focus();
+    });
+  }
   const matching=(results||[]).filter(r=>matchesRestaurant(r,query));
   const dishes=(menu?.dishes||[]).filter(d=>d.name.toLowerCase().includes(menuQuery.trim().toLowerCase()));
-  return <section className="discovery-panel" aria-labelledby="discover-title"><div className="discovery-heading"><div><p className="overline">SOMETHING FOR EVERY CRAVING</p><h2 id="discover-title">Explore restaurants</h2><p>Find a favourite in {city}, or let Genie help you decide.</p></div><span className="discover-stamp" aria-hidden="true">✳</span></div>
-    <form className="discovery-filters" onSubmit={search}><div className="search-line"><label className="search-label"><span>Search these results</span><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Restaurant or cuisine"/></label><button className="button primary" disabled={!!busy}>{busy==='search'?'Searching…':'Apply filters'}<Icon name="arrow" size={16}/></button></div><details className="filter-disclosure"><summary><Icon name="sliders" size={15}/> More filters <Icon name="chevron" size={14}/></summary><div className="filter-grid"><label>Cuisine<input value={filters.cuisine} onChange={e=>setFilters({...filters,cuisine:e.target.value})} placeholder="e.g. South Indian"/></label><label>Max dish price (₹)<input type="number" min="0" value={filters.max_price} onChange={e=>setFilters({...filters,max_price:e.target.value})} placeholder="Any price"/></label><label>Minimum rating<input type="number" min="0" max="5" step="0.1" value={filters.min_rating} onChange={e=>setFilters({...filters,min_rating:e.target.value})} placeholder="0–5"/></label><label>Max ETA (min)<input type="number" min="0" value={filters.max_eta} onChange={e=>setFilters({...filters,max_eta:e.target.value})} placeholder="Any time"/></label><label className="check-label"><input type="checkbox" checked={filters.veg} onChange={e=>setFilters({...filters,veg:e.target.checked})}/> Vegetarian dishes only</label></div><p className="filter-help">Delivery estimates require coordinates in your preferences. Filters apply to eligible dishes.</p></details></form>
+  return <section className="discovery-panel" aria-labelledby="discover-title"><div className="discovery-heading"><div><h2 id="discover-title" tabIndex={-1}>Restaurants in {city}</h2><p>Explore menus and add dishes to your cart.</p></div></div>
+    <form className="discovery-filters" onSubmit={search}><div className="search-line"><label className="search-label"><span>Find a restaurant</span><input value={query} onChange={e=>{setQuery(e.target.value);setVisibleCount(restaurantPageSize);}} placeholder="Restaurant or cuisine"/></label></div><details className="filter-disclosure"><summary><Icon name="sliders" size={15}/> More filters <Icon name="chevron" size={14}/></summary><div className="filter-grid"><label>Cuisine<input value={filters.cuisine} onChange={e=>setFilters({...filters,cuisine:e.target.value})} placeholder="e.g. South Indian"/></label><label>Max dish price (₹)<input type="number" min="0" value={filters.max_price} onChange={e=>setFilters({...filters,max_price:e.target.value})} placeholder="Any price"/></label><label>Minimum rating<input type="number" min="0" max="5" step="0.1" value={filters.min_rating} onChange={e=>setFilters({...filters,min_rating:e.target.value})} placeholder="0–5"/></label><label>Max ETA (min)<input type="number" min="0" value={filters.max_eta} onChange={e=>setFilters({...filters,max_eta:e.target.value})} placeholder="Any time"/></label><label className="check-label"><input type="checkbox" checked={filters.veg} onChange={e=>setFilters({...filters,veg:e.target.checked})}/> Vegetarian dishes only</label></div><p className="filter-help">Delivery estimates require coordinates in your preferences. Filters apply to eligible dishes.</p>
+      <button type="submit" className="button primary apply-restaurant-filters" disabled={!!busy}>
+        {busy==='search'?'Searching…':'Apply filters'}<Icon name="arrow" size={16}/>
+      </button>
+    </details></form>
     <Alert message={error}/>{added&&<p role="status" className="added-notice"><Icon name="check" size={15}/> {added}</p>}
-    {!menu&&<><div className="result-heading"><h3>Restaurants in {city}</h3>{results&&<span>{matching.length} {matching.length===1?'place':'places'}</span>}</div>{busy==='search'?<div className="discovery-empty" role="status">Finding restaurants…</div>:!results?<div className="discovery-empty">Search to explore restaurants.</div>:matching.length===0?<div className="discovery-empty" role="status"><b>No restaurants found</b><p>Try another search or adjust your filters.</p></div>:<div className="restaurant-grid">{matching.map(r=><article className="restaurant-card" key={r.id}><div className="restaurant-art"><span aria-hidden="true">✳</span><span className={'restaurant-state '+(r.is_open?'open':'closed')}>{r.is_open?'OPEN':'CLOSED'}</span><span className="restaurant-art-label">{r.cuisine}</span></div><div className="restaurant-body"><div className="restaurant-name"><h3>{r.name}</h3><span className="rating">★ {r.rating}</span></div><p>{r.cuisine} · {r.city}</p><div className="restaurant-meta"><span><Icon name="clock" size={14}/> {r.eta!=null?`${r.eta} min`:'ETA unavailable'}</span><button type="button" className="button text-button" disabled={!!busy} onClick={()=>openMenu(r)} aria-label={`View menu for ${r.name}`}>{busy===r.id?'Loading…':'View menu'} <Icon name="arrow" size={14}/></button></div></div></article>)}</div>}</>}
-    {menu&&<div className="menu-view"><button className="back-link" type="button" onClick={()=>{setMenu(null);setError('');setAdded('')}}>← Back to restaurants</button><div className="menu-header"><div><p className="overline">EXPLORE THE MENU</p><h3 tabIndex={-1} ref={menuHeading}>{menu.name}</h3><p>{menu.cuisine} · ★ {menu.rating} · {menu.is_open?'Open':'Closed'}</p></div><span className="menu-count">{dishes.length} dishes</span></div><label className="menu-search"><span>Find a dish</span><input value={menuQuery} onChange={e=>setMenuQuery(e.target.value)} placeholder="Search this menu"/></label>{dishes.length===0?<div className="discovery-empty">No dishes match that search.</div>:<div className="dish-grid">{dishes.map(d=><article className="dish-card" key={d.id}><div className="dish-card-top"><span className={'diet-badge '+(d.veg_type==='veg'?'is-veg':'')}>{d.veg_type}</span>{d.jain_friendly&&<span className="jain-badge">Jain friendly</span>}</div><h4>{d.name}</h4><div className="dish-facts"><span>★ {d.rating}</span><span>Spice {d.spice_level}/5</span><span>{d.eta!=null?`${d.eta} min ETA`:`${d.prep_minutes} min prep`}</span></div><p className="allergen-info">{d.allergens.length?`Allergens: ${d.allergens.join(', ')}`:'No allergens listed in menu'}</p><div className="dish-card-bottom"><strong>{formatPrice(d.price)}</strong><button type="button" className="button text-button" disabled={!d.eligible||!!busy} onClick={()=>add(d)} aria-label={d.eligible?`Add ${d.name} to cart`:`${d.name} unavailable`}>{busy===d.id?'Adding…':d.eligible?'Add +':'Unavailable'}</button></div>{!d.eligible&&<p className="unavailable-note">Unavailable or outside your saved preferences</p>}</article>)}</div>}</div>}
+    {!menu && <>
+      {results && <p className="result-count" role="status">{matching.length} {matching.length===1?'restaurant':'restaurants'}</p>}
+      {busy==='search' ? <div className="discovery-empty" role="status">Finding restaurants…</div>
+        : !results ? <div className="discovery-empty">Apply filters to look up restaurants.</div>
+        : matching.length===0 ? <div className="discovery-empty"><b>No restaurants found</b><p>Try another search or adjust your filters.</p></div>
+        : <div className="restaurant-grid">{matching.slice(0,visibleCount).map((restaurant, index) =>
+          <RestaurantCard key={restaurant.id} restaurant={restaurant} busy={busy} onOpen={openMenu} priority={index < 2}/>
+        )}</div>}
+      {matching.length > visibleCount && <button type="button" className="button secondary more-restaurants"
+        onClick={() => setVisibleCount(visibleCount + restaurantPageSize)}>Show more restaurants</button>}
+    </>}
+    {menu&&<div className="menu-view"><button className="back-link" type="button" onClick={backToRestaurants}>← Back to restaurants</button><div className="menu-header"><div><h3 tabIndex={-1} ref={menuHeading}>{menu.name}</h3><p>{menu.cuisine} · ★ {menu.rating} · {menu.is_open?'Open':'Closed'}</p></div><span className="menu-count">{dishes.length} dishes</span></div><label className="menu-search"><span>Find a dish</span><input value={menuQuery} onChange={e=>setMenuQuery(e.target.value)} placeholder="Search this menu"/></label>{dishes.length===0?<div className="discovery-empty">No dishes match that search.</div>:<div className="dish-grid">{dishes.map(d=><article className="dish-card" key={d.id}><div className="dish-card-top"><span className={'diet-badge '+(d.veg_type==='veg'?'is-veg':'')}>{d.veg_type}</span>{d.jain_friendly&&<span className="jain-badge">Jain friendly</span>}</div><h4>{d.name}</h4><div className="dish-facts"><span>★ {d.rating}</span><span>Spice {d.spice_level}/5</span><span>{d.eta!=null?`${d.eta} min ETA`:`${d.prep_minutes} min prep`}</span></div><p className="allergen-info">{d.allergens.length?`Allergens: ${d.allergens.join(', ')}`:'No allergens listed in menu'}</p><div className="dish-card-bottom"><strong>{formatPrice(d.price)}</strong><button type="button" className="button text-button" disabled={!d.eligible||!!busy} onClick={()=>add(d)} aria-label={d.eligible?`Add ${d.name} to cart`:`${d.name} unavailable`}>{busy===d.id?'Adding…':d.eligible?'Add +':'Unavailable'}</button></div>{!d.eligible&&<p className="unavailable-note">Unavailable or outside your saved preferences</p>}</article>)}</div>}</div>}
   </section>;
 }
 
@@ -168,6 +303,45 @@ function App() {
   function signOut(){chatAbort.current?.abort();chatAbort.current=null;setChatBusy(false);localStorage.removeItem('token');setUser(null);setCart({items:[],total:0});setPreview(null);setMessages([{id:0,role:'assistant',text:'Hi! I’m Genie, your food-finding companion. What are you in the mood for today?'}]);}
   if(loading)return <div className="loading-screen" role="status"><Brand/><p>Getting your table ready…</p></div>;
   if(!user)return <Auth onAuthenticated={load}/>;
-  return <div className="app-shell"><header className="topbar"><Brand/><div className="topbar-right"><span className="location-pill"><span className="location-pin">●</span> {user.profile.city}</span><button className="signout" onClick={signOut}>Sign out <Icon name="arrow" size={15}/></button></div></header><main className="workspace"><div className="welcome"><div><div className="eyebrow"><span className="dot"/> YOUR TABLE IS READY</div><h1>What are we craving <em>today?</em></h1><p>A little help finding your next favourite meal.</p></div><div className="welcome-side"><Icon name="clock" size={15}/> MADE FOR YOUR MOMENT</div></div><div className="layout"><div className="main-column"><Chat messages={messages} busy={chatBusy} onSend={send}/><div className="below-chat"><Preferences profile={user.profile} onSaved={p=>{setUser({...user,profile:p});setPreview(null);}}/></div><MealSuggestions key={JSON.stringify(user.profile)} request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||reviewBusy}/><GroupOrder request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||reviewBusy}/><Browse key={JSON.stringify(user.profile)} onCartChange={cartChanged} city={user.profile.city}/></div><Cart cart={cart} profile={user.profile} loading={false} busy={cartBusy||chatBusy} error={cartError} onQuantity={quantity} onPreview={startPreview} previewBusy={reviewBusy}/></div><footer className="workspace-footer"><span>GOOD FOOD IS ALWAYS A GOOD IDEA</span><span>MADE WITH ✳ BY TWIGGY GENIE</span></footer></main>{preview&&<Preview preview={preview} stage={stage} budget={user.profile.budget} busy={reviewBusy} error={reviewError} onApprove={approve} onCancel={cancelReview}/>}</div>;
+  const cartCount = cart.items.reduce((sum, item) => sum + item.qty, 0);
+  return <div className="app-shell">
+    <header className="topbar">
+      <Brand/>
+      <div className="topbar-right">
+        <span className="location-pill"><Icon name="pin" size={16}/> {user.profile.city}</span>
+        <button className="signout" onClick={signOut}>Sign out <Icon name="arrow" size={15}/></button>
+      </div>
+    </header>
+    <main className="workspace">
+      <section className="food-hero" aria-labelledby="hero-title">
+        <div className="hero-content">
+          <h1 id="hero-title">What are you<br className="hero-break"/> craving today?</h1>
+          <p>Browse local menus or ask Genie to find the right dish for you.</p>
+          <a className="hero-link" href="#chat-title"><Icon name="spark" size={18}/> Ask Genie <Icon name="arrow" size={16}/></a>
+        </div>
+      </section>
+      <nav className="workspace-nav" aria-label="Ordering shortcuts">
+        <a href="#discover-title"><Icon name="fork" size={18}/> Browse</a>
+        <a href="#chat-title"><Icon name="spark" size={18}/> Genie</a>
+        <a className="cart-shortcut" href="#cart-title"><Icon name="bag" size={18}/> Cart
+          <span aria-label={`${cartCount} items`}>{cartCount}</span>
+          {cartCount>0 && <strong>{formatPrice(cart.total)}</strong>}
+        </a>
+      </nav>
+      <div className="layout">
+        <div className="main-column">
+          <Browse key={JSON.stringify(user.profile)} onCartChange={cartChanged} city={user.profile.city}/>
+          <MealSuggestions key={JSON.stringify(user.profile)} request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||reviewBusy}/>
+          <GroupOrder request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||reviewBusy}/>
+          <div className="below-chat"><Preferences profile={user.profile} onSaved={p=>{setUser({...user,profile:p});setPreview(null);}}/></div>
+        </div>
+        <div className="ordering-column">
+          <Chat messages={messages} busy={chatBusy} onSend={send}/>
+          <Cart cart={cart} profile={user.profile} loading={false} busy={cartBusy||chatBusy} error={cartError} onQuantity={quantity} onPreview={startPreview} previewBusy={reviewBusy}/>
+        </div>
+      </div>
+    </main>
+    {preview&&<Preview preview={preview} stage={stage} budget={user.profile.budget} busy={reviewBusy} error={reviewError} onApprove={approve} onCancel={cancelReview}/>}
+  </div>;
 }
 createRoot(document.getElementById('root')).render(<App/>);
