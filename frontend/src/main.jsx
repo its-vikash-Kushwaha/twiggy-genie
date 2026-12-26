@@ -1,4 +1,4 @@
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError, signupProfileError, signupProfilePayload} from './ui-utils.js';
 import VoiceControls from './VoiceControls.jsx';
@@ -78,15 +78,35 @@ function ToolMessage({message}) {
 }
 
 function Chat({messages, busy, onSend}) {
-  const [text,setText]=useState(''); const conversationRef=useRef(null);
+  const [text,setText]=useState('');
+  const [awayFromLatest, setAwayFromLatest] = useState(false);
+  const conversationRef = useRef(null);
   const latestReply = messages.findLast(message => message.role === 'assistant')?.text;
   const followConversation = useRef(true);
-  useEffect(() => {
+
+  useLayoutEffect(() => {
     const log = conversationRef.current;
     if (log && followConversation.current) log.scrollTop = log.scrollHeight;
   }, [messages, busy]);
+
+  function trackPosition(event) {
+    const log = event.currentTarget;
+    const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 32;
+    followConversation.current = nearBottom;
+    setAwayFromLatest(!nearBottom);
+  }
+
+  function jumpToLatest() {
+    const log = conversationRef.current;
+    followConversation.current = true;
+    log.scrollTop = log.scrollHeight;
+    log.focus({preventScroll: true});
+    setAwayFromLatest(false);
+  }
+
   function sendFromChat(value) {
     followConversation.current = true;
+    setAwayFromLatest(false);
     onSend(value);
   }
   function submit(e) {e.preventDefault(); const value=text.trim(); if (!value || busy) return; setText(''); sendFromChat(value);}
@@ -95,20 +115,22 @@ function Chat({messages, busy, onSend}) {
       <div className="assistant-avatar"><Icon name="spark" size={22}/></div>
       <div><h2 id="chat-title" tabIndex={-1}>Ask Genie</h2><p>Find dishes that fit your preferences</p></div>
     </div>
-    <div className="conversation" ref={conversationRef} role="log" aria-label="Genie conversation"
-      onScroll={event => {
-        const log = event.currentTarget;
-        followConversation.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
-      }}>
-      {messages.map(message => message.role==='tool' ? <ToolMessage key={message.id} message={message}/> :
-        <div key={message.id} className={'message-row '+message.role}>
-          <div className="message-avatar"><Icon name={message.role==='assistant'?'spark':'user'} size={15}/></div>
-          <div className="message-content">
-            <span className="message-label">{message.role==='assistant'?'Genie':'You'}</span>
-            <div className="message-bubble">{message.text}</div>
-          </div>
-        </div>)}
-      {busy && <div className="typing" role="status"><span/><span/><span/><span className="sr-only">Genie is working</span></div>}
+    <div className="conversation-shell">
+      <div className="conversation" ref={conversationRef} role="log" aria-label="Genie conversation"
+        tabIndex={0} onScroll={trackPosition}>
+        {messages.map(message => message.role==='tool' ? <ToolMessage key={message.id} message={message}/> :
+          <div key={message.id} className={'message-row '+message.role}>
+            <div className="message-avatar"><Icon name={message.role==='assistant'?'spark':'user'} size={15}/></div>
+            <div className="message-content">
+              <span className="message-label">{message.role==='assistant'?'Genie':'You'}</span>
+              <div className="message-bubble">{message.text}</div>
+            </div>
+          </div>)}
+        {busy && <div className="typing" role="status"><span/><span/><span/><span className="sr-only">Genie is working</span></div>}
+      </div>
+      {awayFromLatest && <button type="button" className="jump-to-latest" onClick={jumpToLatest}>
+        Jump to latest <Icon name="chevron" size={15}/>
+      </button>}
     </div>
     <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="genie-message">Message Genie</label><input id="genie-message" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} placeholder="Ask Genie about a dish…"/><button aria-label="Send message" className="send-button" disabled={busy||!text.trim()}><Icon name="send" size={19}/></button></form><VoiceControls busy={busy} reply={latestReply} onTranscript={value => setText(value.slice(0, 2000))}/><div className="prompt-chips" aria-label="Example requests">{['Something spicy under ₹300','What’s in my cart?','₹350 ke andar kuch veg dikhao'].map(example=><button key={example} type="button" disabled={busy} onClick={()=>sendFromChat(example)}>{example} <span aria-hidden="true">↗</span></button>)}</div></div>
   </section>;

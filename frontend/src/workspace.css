@@ -203,13 +203,35 @@
 .app-shell .chat-header h2, .app-shell .cart-top h2 { font-size: 26px; }
 .app-shell .chat-header p { color: var(--muted); }
 .app-shell .assistant-avatar, .app-shell .message-avatar { background: var(--tint); color: var(--green); }
+.conversation-shell { position: relative; }
 .app-shell .conversation {
-  height: clamp(206px, 26vh, 320px);
-  min-height: 0;
-  max-height: none;
+  height: auto;
+  min-height: 160px;
+  max-height: clamp(230px, 42vh, 365px);
+  overflow-y: auto;
   padding: 8px 14px 14px;
   background: #f8faf8;
-  overscroll-behavior: contain;
+}
+.app-shell .conversation:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
+.jump-to-latest {
+  position: absolute;
+  bottom: 7px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--green-dark);
+  box-shadow: 0 2px 8px #1b3d2426;
+  font-size: 12px;
+  font-weight: 700;
 }
 .app-shell .message-row { max-width: 98%; margin: 12px 0; }
 .app-shell .message-label { color: var(--muted); font-size: 11px; letter-spacing: 0; }
@@ -314,6 +336,7 @@
   .app-shell .restaurant-name h3 { width: 100%; font-size: 14px; }
   .app-shell .restaurant-meta .button { width: 100%; min-height: 44px; }
   .app-shell .chat-panel { min-height: 0; }
+  .jump-to-latest { min-height: 44px; }
   .app-shell .cart-items { max-height: 300px; }
   .app-shell .stepper button { width: 44px; height: 44px; }
   .app-shell .review-modal { width: 100%; max-width: 100%; max-height: 90dvh; margin: auto 0 0; border-radius: 20px 20px 0 0; }
