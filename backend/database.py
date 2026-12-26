@@ -5,31 +5,11 @@ from contextlib import closing
 
 from backend.config import DB_PATH, ROOT
 from backend.import_dataset import import_dataset, SCHEMA
+from backend.migrations import apply_migrations
 
 # Serializes commerce writes across serverless instances, like SQLite's
 # BEGIN IMMEDIATE. The transaction-scoped lock is released on commit/rollback.
 _WRITE_LOCK = 742361219
-
-CART_BUDGET_SCHEMA = '''
-CREATE TABLE IF NOT EXISTS cart_budgets (
-    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
-    max_total REAL NOT NULL CHECK(max_total >= 0)
-);
-'''
-
-GROUP_SCHEMA = '''
-CREATE TABLE IF NOT EXISTS group_orders (
-    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    restaurant_id TEXT NOT NULL REFERENCES restaurants(id), expires_at TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS group_items (
-    group_id TEXT NOT NULL REFERENCES group_orders(id) ON DELETE CASCADE,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    dish_id TEXT NOT NULL REFERENCES dishes(id),
-    quantity INTEGER NOT NULL CHECK(quantity > 0 AND quantity <= 20),
-    PRIMARY KEY(group_id, user_id, dish_id)
-);
-'''
 
 class PostgresConnection:
     def __init__(self, connection):
@@ -86,18 +66,9 @@ def initialize():
     if not has_catalogue:
         import_dataset(ROOT / 'twiggy_genie_v1', DB_PATH)
     with closing(connect()) as db:
-        db.executescript('''
-        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, profile TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS cart_items (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, dish_id TEXT NOT NULL REFERENCES dishes(id), quantity INTEGER NOT NULL CHECK(quantity>0 AND quantity<=20), PRIMARY KEY(user_id,dish_id));
-        CREATE TABLE IF NOT EXISTS confirmations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), snapshot TEXT NOT NULL, expires_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), items_json TEXT NOT NULL, total REAL NOT NULL, created_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS genie_chats (user_id TEXT PRIMARY KEY REFERENCES users(id), history TEXT NOT NULL DEFAULT '[]');
-        CREATE TABLE IF NOT EXISTS genie_pending (user_id TEXT PRIMARY KEY REFERENCES users(id), confirmation_id TEXT NOT NULL, stage TEXT NOT NULL, high_total INTEGER NOT NULL);
-        ''')
-        db.executescript(GROUP_SCHEMA)
-        db.executescript(CART_BUDGET_SCHEMA)
-        db.commit()
+        db.execute('BEGIN IMMEDIATE')
+        with db:
+            apply_migrations(db)
 
 def initialize_postgres():
     """Create schema and seed only an empty catalogue, in one locked transaction."""
@@ -105,17 +76,7 @@ def initialize_postgres():
         db.execute('BEGIN IMMEDIATE')
         db.execute('CREATE SCHEMA IF NOT EXISTS twiggy')
         db.executescript(SCHEMA)
-        db.executescript('''
-        CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, email TEXT UNIQUE, password_hash TEXT, profile TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS cart_items (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, dish_id TEXT NOT NULL REFERENCES dishes(id), quantity INTEGER NOT NULL CHECK(quantity>0 AND quantity<=20), PRIMARY KEY(user_id,dish_id));
-        CREATE TABLE IF NOT EXISTS confirmations (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), snapshot TEXT NOT NULL, expires_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), items_json TEXT NOT NULL, total REAL NOT NULL, created_at TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS genie_chats (user_id TEXT PRIMARY KEY REFERENCES users(id), history TEXT NOT NULL DEFAULT '[]');
-        CREATE TABLE IF NOT EXISTS genie_pending (user_id TEXT PRIMARY KEY REFERENCES users(id), confirmation_id TEXT NOT NULL, stage TEXT NOT NULL, high_total INTEGER NOT NULL);
-        ''')
-        db.executescript(GROUP_SCHEMA)
-        db.executescript(CART_BUDGET_SCHEMA)
+        apply_migrations(db)
         if db.execute('SELECT id FROM restaurants LIMIT 1').fetchone(): return
         source = ROOT / 'twiggy_genie_v1'
         restaurants = json.loads((source / 'restaurants.json').read_text(encoding='utf-8'))

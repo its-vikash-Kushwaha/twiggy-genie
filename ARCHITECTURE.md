@@ -4,10 +4,10 @@
 flowchart LR
   U[React or external MCP client] --> A[FastAPI / MCP endpoint]
   A --> B[Shared auth, catalogue, cart and order modules]
-  B --> D[(SQLite catalogue and user data)]
+  B --> D[(SQLite locally or PostgreSQL on Vercel)]
   U --> G[Genie streaming chat]
   G --> M[Gemini tool calling]
   G --> A
 ```
 
-The schema, module responsibilities, transaction boundaries, and production trade-offs are described in [docs/architecture.md](docs/architecture.md). The supplied dataset seeds SQLite using stable restaurant and dish identifiers; users, hashed session tokens, carts, confirmations, orders, and chat state share that database. An order preview binds a short-lived confirmation to a user and cart snapshot. Placement revalidates eligibility and atomically consumes the confirmation.
+The supplied dataset seeds the catalogue using stable restaurant and dish identifiers. Users, hashed session tokens, carts, confirmations, orders, and chat state share the database. Both database engines use [the same commerce migrations](backend/migrations.py). At startup, the backend applies pending versions and records them in `schema_migrations` within the same write transaction. Existing installations gain the migration records and indexes without rewriting their data. An order preview binds a short-lived confirmation to a user and cart snapshot. Placement revalidates eligibility and atomically consumes the confirmation. [Module responsibilities and transaction boundaries](docs/architecture.md)
