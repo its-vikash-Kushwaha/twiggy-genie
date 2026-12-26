@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
 from starlette.staticfiles import StaticFiles
 
-from backend import auth, carts, catalog, config, database, orders
+from backend import auth, carts, catalog, config, database, groups, orders, suggestions
 from backend.config import ROOT
 from backend.database import connect
 from backend.auth import current_user
@@ -41,7 +41,7 @@ async def protect_requests(request, call_next):
     if request.url.path.startswith(('/api/', '/mcp')):
         response.headers['Cache-Control'] = 'no-store'
     return response
-for router in (auth.router, catalog.router, carts.router, orders.router):
+for router in (auth.router, catalog.router, carts.router, orders.router, groups.router, suggestions.router):
     app.include_router(router)
 
 @app.get('/health')

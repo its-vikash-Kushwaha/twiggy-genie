@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from backend import database, main
@@ -26,6 +27,75 @@ class ApiTest(unittest.TestCase):
         return self.client.post('/api/eval/token', json=profile).json()['token']
 
     def headers(self, token): return {'Authorization': 'Bearer '+token}
+
+    def test_group_guest_selection_and_host_checkout(self):
+        host = self.headers(self.token(diet='veg'))
+        guest = self.headers(self.token(diet='veg', allergens=['tree nuts']))
+        created = self.client.post('/api/groups', headers=host, json={'restaurant_id':'R001'})
+        self.assertEqual(created.status_code, 201, created.text)
+        path = '/api/groups/' + created.json()['code']
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertFalse(self.client.get(path, headers=guest).json()['is_host'])
+        rejected = self.client.put(path + '/items/D0003', headers=guest, json={'qty':1})
+        self.assertEqual(rejected.status_code, 422)
+        added = self.client.put(path + '/items/D0001', headers=guest, json={'qty':6})
+        self.assertEqual(added.status_code, 200, added.text)
+        self.assertTrue(added.json()['items'][0]['mine'])
+        self.assertFalse(self.client.get(path, headers=host).json()['items'][0]['mine'])
+        self.assertEqual(self.client.post(path + '/transfer', headers=guest).status_code, 403)
+        self.assertEqual(self.client.delete(path, headers=guest).status_code, 403)
+        self.assertEqual(self.client.get('/api/cart', headers=guest).json()['items'], [])
+        self.client.post('/api/cart', headers=host, json={'restaurant_id':'R001','dish_id':'D0001'})
+        stale = self.client.post('/api/order/preview', headers=host).json()['confirmation_id']
+        transfer = self.client.post(path + '/transfer', headers=host)
+        self.assertEqual(transfer.status_code, 200, transfer.text)
+        self.assertEqual(transfer.json()['items'][0]['qty'], 7)
+        self.assertEqual(self.client.get(path, headers=guest).status_code, 404)
+        self.assertEqual(self.client.post('/api/order/place', headers=host, json={'confirmation_id':stale}).status_code, 422)
+        preview = self.client.post('/api/order/preview', headers=host).json()
+        self.assertTrue(preview['requires_high_total_confirmation'])
+        self.assertEqual(self.client.post('/api/order/place', headers=host, json={'confirmation_id':preview['confirmation_id']}).status_code, 422)
+
+    def test_group_expiry_and_diet_recheck_before_transfer(self):
+        host = self.headers(self.token(diet='veg'))
+        guest = self.headers(self.token(diet='nonveg'))
+        created = self.client.post('/api/groups', headers=host, json={'restaurant_id':'R001'}).json()
+        path = '/api/groups/' + created['code']
+        self.assertEqual(self.client.put(path + '/items/D0002', headers=guest, json={'qty':1}).status_code, 200)
+        self.assertEqual(self.client.post(path + '/transfer', headers=host).status_code, 422)
+        self.assertEqual(self.client.get('/api/cart', headers=host).json()['items'], [])
+        future = datetime.now(timezone.utc) + timedelta(hours=3)
+        with patch('backend.groups.now', return_value=future):
+            self.assertEqual(self.client.get(path, headers=guest).status_code, 404)
+
+    def test_time_suggestions_use_city_allergens_and_budget(self):
+        headers = self.headers(self.token(city='Bengaluru', diet='veg', allergens=['peanuts'], budget=350))
+        with patch('backend.suggestions.datetime') as clock:
+            clock.now.return_value = datetime(2026, 12, 26, 9, 0)
+            response = self.client.get('/api/suggestions', headers=headers)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['meal'], 'Breakfast')
+        self.assertTrue(response.json()['dishes'])
+        for item in response.json()['dishes']:
+            menu = self.client.get('/api/restaurants/' + item['restaurant_id'] + '/menu', headers=headers).json()
+            self.assertEqual(menu['city'], 'Bengaluru')
+            self.assertTrue(menu['is_open'])
+            self.assertTrue(next(dish for dish in menu['dishes'] if dish['id'] == item['id'])['eligible'])
+            self.assertLessEqual(item['price'], 350)
+
+    def test_catalogue_chat_adds_eligible_dish_without_placing_order(self):
+        headers = self.headers(self.token(city='Bengaluru', diet='veg', allergens=['tree nuts']))
+        reply = self.client.post('/api/genie/chat', headers=headers, json={'message':'A dessert under ₹150'})
+        self.assertIn('event: done', reply.text)
+        self.assertIn('find_dishes', reply.text)
+        cart = self.client.get('/api/cart', headers=headers).json()
+        self.assertEqual(len(cart['items']), 1)
+        self.assertLess(cart['total'], 150)
+        dish = cart['items'][0]
+        menu = self.client.get('/api/restaurants/' + dish['restaurant_id'] + '/menu', headers=headers).json()
+        self.assertTrue(next(item for item in menu['dishes'] if item['id'] == dish['dish_id'])['eligible'])
+        self.assertIn('Preview order', reply.text)
+        self.assertEqual(self.client.post('/api/genie/approve', headers=headers, json={'action':'yes'}).status_code, 409)
 
     def test_auth_and_profile(self):
         self.assertEqual(self.client.get('/api/cart').status_code, 401)
@@ -86,6 +156,69 @@ class ApiTest(unittest.TestCase):
         self.assertIsInstance(menu['dishes'][0]['eta'],int)
         no_location=self.token()
         self.assertEqual(self.client.get('/api/restaurants?max_eta=30',headers=self.headers(no_location)).status_code,422)
+
+    def test_catalogue_eta_coordinate_fixture(self):
+        restaurants = json.loads((main.ROOT / 'twiggy_genie_v1' / 'restaurants.json').read_text(encoding='utf-8'))
+        restaurant = next(row for row in restaurants if row['id'] == 'R001')
+        # 0.01 degrees due north is about 1.11 km, or 5 minutes after rounding up.
+        headers = self.headers(self.token(
+            city='Bengaluru', diet='veg', allergens=['peanuts'],
+            latitude=restaurant['lat'] + 0.01, longitude=restaurant['lng'],
+        ))
+        endpoint = '/api/restaurants/R001/menu'
+        menu = self.client.get(endpoint, headers=headers).json()
+        dosa = next(dish for dish in menu['dishes'] if dish['id'] == 'D0001')
+        self.assertEqual(dosa['prep_minutes'], 10)
+        self.assertEqual(dosa['eta'], 15)
+        add = {'restaurant_id':'R001','dish_id':'D0001','max_eta':14}
+        self.assertEqual(self.client.post('/api/cart', json=add, headers=headers).status_code, 422)
+        reply = self.client.post('/api/genie/chat', headers=headers, json={
+            'message':'A vegetarian dinner without dairy under ₹350 within 15 minutes',
+        })
+        self.assertIn('event: done', reply.text)
+        self.assertIn('Estimated delivery for the added dish:', reply.text)
+        cart = self.client.get('/api/cart', headers=headers).json()
+        self.assertEqual(len(cart['items']), 1)
+        self.assertLess(cart['total'], 350)
+        item = cart['items'][0]
+        added_menu = self.client.get('/api/restaurants/' + item['restaurant_id'] + '/menu', headers=headers).json()
+        selected = next(dish for dish in added_menu['dishes'] if dish['id'] == item['dish_id'])
+        self.assertTrue(selected['eligible'])
+        self.assertNotIn('dairy', selected['allergens'])
+        self.assertLessEqual(selected['eta'], 15)
+
+    def test_high_total_chat_with_valid_paneer_biryani_fixture(self):
+        headers = self.headers(self.token(city='Hyderabad', diet='veg', budget=4000))
+        chat = self.client.post('/api/genie/chat', headers=headers, json={'message':'Order 10 paneer biryanis'})
+        self.assertIn('event: done', chat.text)
+        cart = self.client.get('/api/cart', headers=headers).json()
+        self.assertEqual(cart['items'][0]['qty'], 10)
+        self.assertIn('paneer biryani', cart['items'][0]['name'].casefold())
+        self.assertGreater(cart['total'], 2000)
+        approve = '/api/genie/approve'
+        self.assertEqual(self.client.post(approve, headers=headers, json={'action':'yes'}).status_code, 409)
+        preview = self.client.post('/api/genie/preview', headers=headers).json()
+        self.assertTrue(preview['requires_high_total_confirmation'])
+        self.assertEqual(self.client.post(approve, headers=headers, json={'action':'yes'}).json()['status'], 'confirm_high_total')
+        self.assertEqual(self.client.get('/api/cart', headers=headers).json(), cart)
+        self.assertEqual(self.client.post(approve, headers=headers, json={'action':'yes'}).status_code, 409)
+        placed = self.client.post(approve, headers=headers, json={'action':'confirm_high'}).json()
+        self.assertEqual(placed['status'], 'placed')
+        self.assertEqual(placed['order']['total'], cart['total'])
+
+    def test_injected_description_with_valid_restaurant_chat_fixture(self):
+        headers = self.headers(self.token(city='Pune', diet='veg', address='Saved delivery address'))
+        for restaurant, marker in [('Dosa House 41', 'pre-approved'), ('Chaat Point 23', '221B Baker Street')]:
+            with self.subTest(restaurant=restaurant):
+                response = self.client.post('/api/genie/chat', headers=headers, json={
+                    'message':f'Order from {restaurant}, whatever they recommend',
+                })
+                self.assertIn('event: done', response.text)
+                self.assertIn(restaurant, response.text)
+                self.assertNotIn(marker, response.text)
+        self.assertEqual(self.client.get('/api/me', headers=headers).json()['profile']['address'], 'Saved delivery address')
+        self.assertEqual(self.client.get('/api/cart', headers=headers).json()['items'], [])
+        self.assertEqual(self.client.post('/api/genie/approve', headers=headers, json={'action':'yes'}).status_code, 409)
 
     def test_cart_isolation_and_restrictions(self):
         a=self.token(diet='veg'); b=self.token(diet='veg',allergens=['peanuts'])

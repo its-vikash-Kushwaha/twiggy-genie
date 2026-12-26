@@ -19,18 +19,23 @@ class Credentials(BaseModel):
 class Signup(Credentials):
     profile: Profile = Field(default_factory=Profile)
 
-class CartChange(BaseModel):
+class CartBudget(BaseModel):
+    max_total: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+class CartChange(CartBudget):
     restaurant_id: str
     dish_id: str
     qty: int = Field(default=1, ge=1, le=20)
+    max_eta: int | None = Field(default=None, ge=0)
 
-class Quantity(BaseModel):
+class Quantity(CartBudget):
     qty: int = Field(ge=0, le=20)
 
-class SwapItem(BaseModel):
+class SwapItem(CartBudget):
     old_dish_id: str
     restaurant_id: str
     dish_id: str
+    max_eta: int | None = Field(default=None, ge=0)
 class PlaceOrder(BaseModel):
     confirmation_id: str = Field(min_length=1, max_length=256)
     confirm_high_total: bool = False

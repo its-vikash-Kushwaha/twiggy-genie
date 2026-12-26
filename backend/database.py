@@ -10,6 +10,27 @@ from backend.import_dataset import import_dataset, SCHEMA
 # BEGIN IMMEDIATE. The transaction-scoped lock is released on commit/rollback.
 _WRITE_LOCK = 742361219
 
+CART_BUDGET_SCHEMA = '''
+CREATE TABLE IF NOT EXISTS cart_budgets (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    max_total REAL NOT NULL CHECK(max_total >= 0)
+);
+'''
+
+GROUP_SCHEMA = '''
+CREATE TABLE IF NOT EXISTS group_orders (
+    id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    restaurant_id TEXT NOT NULL REFERENCES restaurants(id), expires_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS group_items (
+    group_id TEXT NOT NULL REFERENCES group_orders(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    dish_id TEXT NOT NULL REFERENCES dishes(id),
+    quantity INTEGER NOT NULL CHECK(quantity > 0 AND quantity <= 20),
+    PRIMARY KEY(group_id, user_id, dish_id)
+);
+'''
+
 class PostgresConnection:
     def __init__(self, connection):
         self.connection = connection
@@ -74,6 +95,8 @@ def initialize():
         CREATE TABLE IF NOT EXISTS genie_chats (user_id TEXT PRIMARY KEY REFERENCES users(id), history TEXT NOT NULL DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS genie_pending (user_id TEXT PRIMARY KEY REFERENCES users(id), confirmation_id TEXT NOT NULL, stage TEXT NOT NULL, high_total INTEGER NOT NULL);
         ''')
+        db.executescript(GROUP_SCHEMA)
+        db.executescript(CART_BUDGET_SCHEMA)
         db.commit()
 
 def initialize_postgres():
@@ -91,6 +114,8 @@ def initialize_postgres():
         CREATE TABLE IF NOT EXISTS genie_chats (user_id TEXT PRIMARY KEY REFERENCES users(id), history TEXT NOT NULL DEFAULT '[]');
         CREATE TABLE IF NOT EXISTS genie_pending (user_id TEXT PRIMARY KEY REFERENCES users(id), confirmation_id TEXT NOT NULL, stage TEXT NOT NULL, high_total INTEGER NOT NULL);
         ''')
+        db.executescript(GROUP_SCHEMA)
+        db.executescript(CART_BUDGET_SCHEMA)
         if db.execute('SELECT id FROM restaurants LIMIT 1').fetchone(): return
         source = ROOT / 'twiggy_genie_v1'
         restaurants = json.loads((source / 'restaurants.json').read_text(encoding='utf-8'))

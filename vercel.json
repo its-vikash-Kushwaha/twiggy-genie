@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {"deploymentEnabled": {"review/local-90-readiness": false}},
   "services": {
     "frontend": {"root": "frontend/"},
     "backend": {"root": ".", "framework": "fastapi", "entrypoint": "backend.main:app"}

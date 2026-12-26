@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 
+from backend import cart_budget
 from backend.auth import current_user
 from backend.carts import read_cart
 from backend.catalog import eligible
@@ -19,7 +20,9 @@ def validated_cart(db, user_id):
     if not rows: raise HTTPException(422, 'Cart is empty')
     if any(not d['is_open'] or not eligible(profile, d) for d in rows):
         raise HTTPException(422, 'Cart contains an unavailable dish or violates your current dietary restrictions')
-    return read_cart(db, user_id)
+    cart = read_cart(db, user_id)
+    cart_budget.enforce(db, user_id, cart['total'])
+    return cart
 
 def cart_snapshot(cart):
     return json.dumps(cart, sort_keys=True, separators=(',', ':'))
@@ -50,6 +53,7 @@ def place_order_for(user, confirmation_id, confirm_high_total=False):
             db.execute('INSERT INTO orders VALUES (?,?,?,?,?,0)', (oid, user['id'], json.dumps(cart['items']), cart['total'], now))
             db.execute('DELETE FROM cart_items WHERE user_id=?', (user['id'],))
             db.execute('DELETE FROM confirmations WHERE user_id=?', (user['id'],))
+            cart_budget.clear_limit(db, user['id'])
             return {'order_id':oid, 'status':'PLACED', 'items':cart['items'], 'total':cart['total'], 'created_at':now}
 
 def order_status(row):
