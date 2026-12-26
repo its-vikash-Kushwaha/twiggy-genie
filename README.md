@@ -24,6 +24,15 @@ npm run dev
 
 Open the Vite URL shown in the terminal. The first API startup imports the bundled dataset into `twiggy.db`; `TWIGGY_DB_PATH` changes the SQLite path. The app can create a new account; no real credentials or seeded test accounts are supplied. See [.env.example](.env.example) for configuration names. Export variables in the process environment; the application does not automatically read that file.
 
+## Test login for judges
+
+1. Open the [live Twiggy Genie app](https://twiggy-genie-opal-delta.vercel.app/) in an incognito or private window and select **Create an account**.
+2. Enter a unique test email such as `judge-<unique-suffix>@example.test` and a password of at least eight characters. Replace `<unique-suffix>` with your own letters or numbers. Choose **Mumbai**, **Vegetarian**, and a default budget of **₹500**. You can leave the delivery address blank or use a fictional address. Optionally enter `peanuts` to test allergen handling.
+3. Select **Create account**. The app signs you in and shows the city you chose. Try browsing restaurants, adding a dish, and opening **Review your order** to see the cart preview. Orders in this demo are simulated.
+4. To verify login, select **Sign out**, then **Sign in** with the same email and password. Your saved city and preferences should reappear.
+
+Each judge creates an individual test account. For automated MCP tests, use the test-token endpoint below, which issues a bearer token for a separate fresh user.
+
 ## MCP test token
 
 ```powershell
@@ -104,7 +113,7 @@ The group and meal features were checked against local SQLite. HTTP tests exerci
 
 The application was also tested against a disposable PostgreSQL 18.4 instance. All 15 API tests and three PostgreSQL initialization and Vercel configuration tests passed. The API checks included guest contributions, host-only group transfer, approval above ₹2,000, concurrent confirmation reuse, and the catalogue lookup through chat and MCP. The temporary instance was shut down.
 
-The [Vercel demo](https://twiggy-genie-opal-delta.vercel.app/) was verified at commit `9f11d3e` using a disposable signup, profile readback, and Mumbai restaurant search. The guardrail follow-up described above is a local change. The included Dockerfile serves the built React app and API from one origin. Deployment setup and production limitations, including shared rate limiting, are documented separately. [Vercel setup](docs/vercel.md) · [Deployment instructions](docs/deployment.md) · [Architecture](ARCHITECTURE.md)
+The production release at commit `9e265f6` was verified in a fresh Chrome incognito session for signup, sign-out, and login with the saved city. A separate deployment check confirmed that an existing session, cart, and simulated order persisted across the database upgrade and remained accessible through the live API and MCP. The Dockerfile serves the built React app and API from one origin. [Vercel setup](docs/vercel.md) · [Deployment instructions](docs/deployment.md) · [Architecture](ARCHITECTURE.md)
 
 ## AI usage log
 
