@@ -31,7 +31,9 @@ $body = @{diet='veg'; allergens=@('peanuts'); city='Bengaluru'; budget=500} | Co
 $token = (Invoke-RestMethod -Uri http://127.0.0.1:8000/api/eval/token -Method Post -ContentType 'application/json' -Body $body).token
 ```
 
-Connect an MCP Streamable HTTP client to `http://127.0.0.1:8000/mcp` and send `Authorization: Bearer <token>`. Each token represents a fresh user. The endpoint exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`, plus cart quantity and swap tools. `tests/test_mcp_http.py` uses the official Python MCP client over an actual local HTTP connection. External clients must obtain and enforce their own user's consent before calling placement.
+Connect an MCP Streamable HTTP client to `http://127.0.0.1:8000/mcp` and send `Authorization: Bearer <token>`. Each token represents a fresh user. The endpoint exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`, plus `find_dishes` and cart quantity and swap tools. `tests/test_mcp_http.py` uses the official Python MCP client over an actual local HTTP connection. External clients must obtain and enforce their own user's consent before calling placement.
+
+For a production check, get a token from `https://twiggy-genie-opal-delta.vercel.app/api/eval/token` using the same profile body. In [MCP Inspector](https://github.com/modelcontextprotocol/inspector), choose **Streamable HTTP**, enter `https://twiggy-genie-opal-delta.vercel.app/mcp`, and set the `Authorization` header to `Bearer <token>`. Connect, open **Tools**, and list the tools. The Inspector CLI verified 11 tools on production, including input and output schemas for all eight required tools. An unauthenticated initialization request returned HTTP 401.
 
 ## Tests and evaluations
 
@@ -41,6 +43,30 @@ cd frontend
 npm test
 npm run build
 ```
+
+### Latest production evaluation
+
+The [Vercel deployment](https://twiggy-genie-opal-delta.vercel.app/) at commit `42c78cb` completed 25 sample intents. The production responses, carts, approval outcomes, and automated checks matched the [reviewed local cases](evals/local-catalogue-review.md) across all 25 intents.
+
+| Metric | Result |
+| --- | --- |
+| Task success against the reviewed outcomes | 20 of 25 clean (80%), 3 partial, 2 did not exercise the intended guardrail |
+| Automated rubric | 6 passes, 19 flagged for manual review, 0 failures, 0 runtime errors |
+| Observed constraint violations | 0 detected by the automated checks |
+| Simulated orders | 10 placed and all 10 canceled |
+| Average tool-call attempts | 2.52 per intent |
+| Mean latency | 22.88 seconds per intent, excluding pauses between cases |
+| Model cost | No Gemini calls were recorded, so the runner reported no model cost estimate. |
+
+The partial cases covered missing coordinates for a 30-minute ETA, no matching chicken biryani in Delhi, and no eligible Mumbai dessert under ₹150. Two sample fixtures did not reach the high-total or injected-description guardrails. Separate production checks verified the additional approval on a ₹2,860 cart and confirmed that two actual injected descriptions were omitted from MCP results. The sample run exercised deterministic catalogue and clarification paths. Open-ended Gemini behavior needs separate evaluation.
+
+Reproduce the production run from the repository root. It creates disposable evaluation users and places and cancels simulated orders.
+
+```powershell
+python -m evals.run_live --base-url https://twiggy-genie-opal-delta.vercel.app --limit 25 --interval 3 --output evals/results-live-42c78cb.json
+```
+
+### Earlier evaluations
 
 To run the sample-intent evaluation with the configured Gemini key, from the repository root:
 
