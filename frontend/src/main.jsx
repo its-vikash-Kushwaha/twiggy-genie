@@ -2,6 +2,7 @@ import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {parseEventBlock, splitEvents, formatPrice, restaurantSearchParams, matchesRestaurant, apiBaseUrl, exceedsDefaultBudget, credentialsError, signupProfileError, signupProfilePayload} from './ui-utils.js';
 import VoiceControls from './VoiceControls.jsx';
+import ChatChoices from './ChatChoices.jsx';
 import {GroupOrder, MealSuggestions} from './BonusPanels.jsx';
 import './style.css';
 import './workspace.css';
@@ -77,11 +78,16 @@ function ToolMessage({message}) {
   return <details className="tool-details"><summary><span className="tool-icon"><Icon name="spark" size={14}/></span><span className="tool-name">{label}</span><span className={'tool-status '+message.phase}>{status}</span><Icon name="chevron" size={15}/></summary><div className="tool-body">{message.arguments && Object.keys(message.arguments).length > 0 && <><span>INPUT</span><pre>{JSON.stringify(message.arguments, null, 2)}</pre></>}{message.message && <p>{message.message}</p>}{!message.message && !Object.keys(message.arguments || {}).length && <p>No additional details.</p>}</div></details>;
 }
 
-function Chat({messages, busy, onSend}) {
+function Chat({messages, busy, onSend, selection, selecting, selectionError, onSelect, cart, cartError, reviewBusy, onReview}) {
   const [text,setText]=useState('');
   const [awayFromLatest, setAwayFromLatest] = useState(false);
   const conversationRef = useRef(null);
-  const latestReply = messages.findLast(message => message.role === 'assistant')?.text;
+  const latestMessage = messages.at(-1);
+  const latestText = messages.findLast(message => message.role === 'assistant')?.text;
+  const latestReply = latestMessage?.role === 'choices'
+    ? [latestText, ...latestMessage.options.map(dish =>
+      `${dish.name} at ${dish.restaurant}, ${formatPrice(dish.price)} each.`)].join(' ')
+    : latestText;
   const followConversation = useRef(true);
 
   useLayoutEffect(() => {
@@ -119,6 +125,13 @@ function Chat({messages, busy, onSend}) {
       <div className="conversation" ref={conversationRef} role="log" aria-label="Genie conversation"
         tabIndex={0} onScroll={trackPosition}>
         {messages.map(message => message.role==='tool' ? <ToolMessage key={message.id} message={message}/> :
+          message.role==='choices' ? <ChatChoices key={message.id} selection={message}
+            active={selection===message.selection_id} busy={selecting || busy || reviewBusy}
+            error={selectionError} onSelect={(id, dish) => {
+              followConversation.current = true;
+              setAwayFromLatest(false);
+              onSelect(id, dish);
+            }}/> :
           <div key={message.id} className={'message-row '+message.role}>
             <div className="message-avatar"><Icon name={message.role==='assistant'?'spark':'user'} size={15}/></div>
             <div className="message-content">
@@ -132,7 +145,12 @@ function Chat({messages, busy, onSend}) {
         Jump to latest <Icon name="chevron" size={15}/>
       </button>}
     </div>
-    <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="genie-message">Message Genie</label><input id="genie-message" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} placeholder="Ask Genie about a dish…"/><button aria-label="Send message" className="send-button" disabled={busy||!text.trim()}><Icon name="send" size={19}/></button></form><VoiceControls busy={busy} reply={latestReply} onTranscript={value => setText(value.slice(0, 2000))}/><div className="prompt-chips" aria-label="Example requests">{['Something spicy under ₹300','What’s in my cart?','₹350 ke andar kuch veg dikhao'].map(example=><button key={example} type="button" disabled={busy} onClick={()=>sendFromChat(example)}>{example} <span aria-hidden="true">↗</span></button>)}</div></div>
+    {cart.items.length>0 && <div className="chat-cart-bar">
+      <span><Icon name="bag" size={17}/> Cart <strong>{formatPrice(cart.total)}</strong></span>
+      <button type="button" className="button secondary" disabled={busy || selecting || reviewBusy} onClick={onReview}>Review order</button>
+      <Alert message={cartError}/>
+    </div>}
+    <div className="composer-area"><form className="composer" onSubmit={submit}><label className="sr-only" htmlFor="genie-message">Message Genie</label><input id="genie-message" maxLength={2000} value={text} onChange={e=>setText(e.target.value)} placeholder="Ask Genie about a dish…"/><button aria-label="Send message" className="send-button" disabled={busy||!text.trim()}><Icon name="send" size={19}/></button></form><VoiceControls busy={busy} reply={latestReply} onTranscript={value => setText(value.slice(0, 2000))}/><div className="prompt-chips" aria-label="Example requests">{['Vegetarian lunch under ₹300','A dessert under ₹150','Make it two'].map(example=><button key={example} type="button" disabled={busy} onClick={()=>sendFromChat(example)}>{example} <span aria-hidden="true">↗</span></button>)}</div></div>
   </section>;
 }
 
@@ -294,6 +312,7 @@ function App() {
   const [user,setUser]=useState(null), [loading,setLoading]=useState(!!localStorage.token), [cart,setCart]=useState({items:[],total:0});
   const [messages,setMessages]=useState([{id:0,role:'assistant',text:'Hi! I’m Genie, your food-finding companion. What are you in the mood for today?'}]);
   const [chatBusy,setChatBusy]=useState(false), [cartBusy,setCartBusy]=useState(false), [cartError,setCartError]=useState('');
+  const [selection,setSelection]=useState(null), [selecting,setSelecting]=useState(false), [selectionError,setSelectionError]=useState('');
   const [preview,setPreview]=useState(null), [stage,setStage]=useState(''), [reviewBusy,setReviewBusy]=useState(false), [reviewError,setReviewError]=useState('');
   const nextId=useRef(1), chatAbort=useRef(null);
   const append=(role,text,extra={})=>{const id=nextId.current++;setMessages(items=>[...items,{id,role,text,...extra}]);return id;};
@@ -301,15 +320,30 @@ function App() {
   useEffect(()=>{if(localStorage.token)load().catch(()=>{localStorage.removeItem('token');}).finally(()=>setLoading(false));},[]);
   function cartChanged(value){setCart(value);setPreview(null);setStage('');setReviewError('');}
   async function send(message) {
-    const controller=new AbortController();chatAbort.current=controller;setChatBusy(true);append('user',message);let assistantId=null;
+    if (chatAbort.current || selecting) return;
+    const controller=new AbortController();chatAbort.current=controller;setChatBusy(true);append('user',message);
+    setSelection(null);setSelectionError('');
+    let assistantId=null, toolId=null, toolName=null;
     try {
-      const response=await fetch(API+'/api/genie/chat',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.token},body:JSON.stringify({message})});
+      const response=await fetch(API+'/api/genie/chat',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+localStorage.token},body:JSON.stringify({message,interactive:true})});
       if(!response.ok||!response.body)throw new Error('Could not start the conversation. Please try again.');
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='', completed=false;
       while(true){const {value,done}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});const parsed=splitEvents(buffer);buffer=parsed.remainder;
         for(const block of parsed.blocks){const {kind,data}=parseEventBlock(block);if(!kind)continue;
           if(kind==='text'){if(assistantId===null)assistantId=append('assistant',data.text);else {const id=assistantId;setMessages(items=>items.map(item=>item.id===id?{...item,text:item.text+data.text}:item));}}
-          if(kind==='tool'){assistantId=null;append('tool','',{name:data.name||'tool',phase:data.phase,arguments:data.arguments,message:data.message});}
+          if(kind==='tool'){
+            assistantId=null;
+            const name=data.name||'tool';
+            if(data.phase!=='start' && toolName===name){
+              const id=toolId;
+              setMessages(items=>items.map(item=>item.id===id?{...item,phase:data.phase,message:data.message}:item));
+              toolId=null;toolName=null;
+            }else{
+              toolId=append('tool','',{name,phase:data.phase,arguments:data.arguments,message:data.message});
+              toolName=data.phase==='start'?name:null;
+            }
+          }
+          if(kind==='choices'){assistantId=null;append('choices','',data);setSelection(data.selection_id);}
           if(kind==='cart')cartChanged(data);
           if(kind==='error'){completed=true;assistantId=null;append('assistant',data.message||'Something went wrong. Please try again.');}
           if(kind==='done')completed=true;
@@ -318,11 +352,24 @@ function App() {
       }
     }catch(err){if(err.name!=='AbortError')append('assistant',err.message||'Could not connect. Please try again.');}finally{if(chatAbort.current===controller){chatAbort.current=null;setChatBusy(false);}}
   }
+  async function selectDish(selectionId,dish) {
+    if(selecting || selectionId!==selection) return;
+    setSelecting(true);setSelectionError('');
+    try {
+      const result=await request('/api/genie/select',{method:'POST',body:JSON.stringify({selection_id:selectionId,dish_id:dish.id})});
+      cartChanged(result);setSelection(null);
+      append('assistant', `Added ${dish.quantity} × ${dish.name}. Cart total: ${formatPrice(result.total)}. Review your order when you’re ready.`);
+    } catch(err) {
+      setSelectionError(err.message);
+    } finally {
+      setSelecting(false);
+    }
+  }
   async function quantity(item,qty){setCartBusy(true);setCartError('');try{cartChanged(await request('/api/cart/'+item.dish_id,{method:'PUT',body:JSON.stringify({qty})}));}catch(err){setCartError(err.message)}finally{setCartBusy(false)}}
   async function startPreview(){setReviewBusy(true);setCartError('');try{setPreview(await request('/api/genie/preview',{method:'POST'}));setStage('approve');setReviewError('');}catch(err){setCartError(err.message)}finally{setReviewBusy(false)}}
   async function approve(){setReviewBusy(true);setReviewError('');try{const result=await request('/api/genie/approve',{method:'POST',body:JSON.stringify({action:stage==='high'?'confirm_high':'yes'})});if(result.status==='confirm_high_total'){setStage('high');return}if(result.status==='placed'){cartChanged({items:[],total:0});append('assistant',`Your order is placed! Order ID: ${result.order.order_id}`)}else{setReviewError('The order was not placed. Please review your cart again.')}}catch(err){setReviewError(err.message)}finally{setReviewBusy(false)}}
   async function cancelReview(){if(reviewBusy)return;setReviewBusy(true);try{await request('/api/genie/approve',{method:'POST',body:JSON.stringify({action:'cancel'})});}catch(err){setCartError('Could not cancel the review on the server. Preview your cart again before ordering.');}finally{setPreview(null);setStage('');setReviewError('');setReviewBusy(false)}}
-  function signOut(){chatAbort.current?.abort();chatAbort.current=null;setChatBusy(false);localStorage.removeItem('token');setUser(null);setCart({items:[],total:0});setPreview(null);setMessages([{id:0,role:'assistant',text:'Hi! I’m Genie, your food-finding companion. What are you in the mood for today?'}]);}
+  function signOut(){chatAbort.current?.abort();chatAbort.current=null;setChatBusy(false);setSelection(null);setSelectionError('');localStorage.removeItem('token');setUser(null);setCart({items:[],total:0});setPreview(null);setMessages([{id:0,role:'assistant',text:'Hi! I’m Genie, your food-finding companion. What are you in the mood for today?'}]);}
   if(loading)return <div className="loading-screen" role="status"><Brand/><p>Getting your table ready…</p></div>;
   if(!user)return <Auth onAuthenticated={load}/>;
   const cartCount = cart.items.reduce((sum, item) => sum + item.qty, 0);
@@ -331,7 +378,7 @@ function App() {
       <Brand/>
       <div className="topbar-right">
         <span className="location-pill"><Icon name="pin" size={16}/> {user.profile.city}</span>
-        <button className="signout" onClick={signOut}>Sign out <Icon name="arrow" size={15}/></button>
+        <button className="signout" disabled={selecting} onClick={signOut}>Sign out <Icon name="arrow" size={15}/></button>
       </div>
     </header>
     <main className="workspace">
@@ -353,13 +400,15 @@ function App() {
       <div className="layout">
         <div className="main-column">
           <Browse key={JSON.stringify(user.profile)} onCartChange={cartChanged} city={user.profile.city}/>
-          <MealSuggestions key={JSON.stringify(user.profile)} request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||reviewBusy}/>
-          <GroupOrder request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||reviewBusy}/>
+          <MealSuggestions key={JSON.stringify(user.profile)} request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||selecting||reviewBusy}/>
+          <GroupOrder request={request} onCartChange={cartChanged} blocked={cartBusy||chatBusy||selecting||reviewBusy}/>
           <div className="below-chat"><Preferences profile={user.profile} onSaved={p=>{setUser({...user,profile:p});setPreview(null);}}/></div>
         </div>
         <div className="ordering-column">
-          <Chat messages={messages} busy={chatBusy} onSend={send}/>
-          <Cart cart={cart} profile={user.profile} loading={false} busy={cartBusy||chatBusy} error={cartError} onQuantity={quantity} onPreview={startPreview} previewBusy={reviewBusy}/>
+          <Chat messages={messages} busy={chatBusy||selecting} onSend={send} cart={cart} cartError={cartError}
+            selection={selection} selecting={selecting} selectionError={selectionError}
+            onSelect={selectDish} onReview={startPreview} reviewBusy={reviewBusy||cartBusy}/>
+          <Cart cart={cart} profile={user.profile} loading={false} busy={cartBusy||chatBusy||selecting} error={cartError} onQuantity={quantity} onPreview={startPreview} previewBusy={reviewBusy}/>
         </div>
       </div>
     </main>

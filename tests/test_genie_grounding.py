@@ -199,5 +199,53 @@ class GroundingTest(unittest.TestCase):
         self.assertTrue(tool.await_args_list)
         self.assertEqual({call.args[2]['max_total'] for call in tool.await_args_list}, {149.99})
 
+    def test_interactive_model_uses_verified_choices_without_adding(self):
+        dish = {'id':'D1', 'restaurant_id':'R1', 'name':'Idli', 'restaurant':'Idli House',
+                'cuisine':'South Indian', 'price':80, 'allergens':[], 'spice_level':0, 'eta':20}
+        replies = iter([
+            [{'functionCall':{'name':'add_to_cart', 'args':{'dish_id':'D1'}}},
+             {'functionCall':{'name':'find_dishes', 'args':{'name_terms':['idli']}}}],
+            [{'text':'Invented restaurant and dish'}],
+        ])
+
+        class Response:
+            status_code = 200
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            async def aiter_lines(self):
+                yield 'data: ' + json.dumps({'candidates':[{'content':{'parts':next(replies)}}]})
+
+        class Client:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): return False
+            def stream(self, *args, **kwargs): return Response()
+
+        class Session:
+            async def list_tools(self): return SimpleNamespace(tools=[])
+
+        @asynccontextmanager
+        async def session(_): yield Session()
+
+        async def run():
+            return ''.join([item async for item in genie.stream_chat(
+                'interactive-test', 'Bearer test', 'Find idli without peanuts', self.profile, interactive=True,
+            )])
+
+        tool = AsyncMock(return_value={'dishes':[dish]})
+        choices = {'selection_id':'pending-choice', 'options':[dish]}
+        with patch.object(genie, 'mcp_session', session), patch.object(genie.httpx, 'AsyncClient', return_value=Client()), \
+             patch.object(genie.config, 'gemini_api_key', return_value='test'), patch.object(genie, 'load_history', return_value=[]), \
+             patch.object(genie, 'save_history'), patch.object(genie, 'wait_for_model_slot', new=AsyncMock()), \
+             patch.object(genie, 'call', new=tool), patch.object(genie.genie_choices, 'clear'), \
+             patch.object(genie.genie_choices, 'offer', return_value=choices) as offer:
+            output = asyncio.run(run())
+        self.assertEqual([(call.args[1], call.args[2]) for call in tool.await_args_list], [
+            ('find_dishes', {'name_terms':['idli'], 'exclude_allergens':['peanut']}),
+        ])
+        self.assertEqual(offer.call_args.args[1], [dish])
+        self.assertIn('event: choices', output)
+        self.assertNotIn('event: cart', output)
+        self.assertNotIn('Invented restaurant', output)
+
 
 if __name__ == '__main__': unittest.main()

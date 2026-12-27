@@ -37,16 +37,20 @@ def view_cart(user=Depends(current_user)):
 def add_to_cart(body: CartChange, user=Depends(current_user)):
     with closing(connect()) as db, db:
         db.execute('BEGIN IMMEDIATE')
-        dish = db.execute('SELECT d.*,r.is_open,r.latitude,r.longitude FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=? AND r.id=?', (body.dish_id,body.restaurant_id)).fetchone()
-        if not dish: raise HTTPException(404, 'Dish not found')
-        profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user['id'],)).fetchone()['profile'])
-        if not dish['is_open'] or not eligible(profile, dish): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
-        validate_cart_eta(profile, dish, body.max_eta)
-        old = db.execute('SELECT quantity FROM cart_items WHERE user_id=? AND dish_id=?', (user['id'], body.dish_id)).fetchone()
-        quantity = (old['quantity'] if old else 0) + body.qty
-        if quantity > 20: raise HTTPException(422, 'Maximum quantity is 20')
-        db.execute('INSERT INTO cart_items VALUES (?,?,?) ON CONFLICT(user_id,dish_id) DO UPDATE SET quantity=excluded.quantity', (user['id'],body.dish_id,quantity))
-        return finish_change(db, user['id'], body.max_total)
+        return add_cart_item(db, body, user['id'])
+
+
+def add_cart_item(db, body, user_id):
+    dish = db.execute('SELECT d.*,r.is_open,r.latitude,r.longitude FROM dishes d JOIN restaurants r ON r.id=d.restaurant_id WHERE d.id=? AND r.id=?', (body.dish_id,body.restaurant_id)).fetchone()
+    if not dish: raise HTTPException(404, 'Dish not found')
+    profile = json.loads(db.execute('SELECT profile FROM users WHERE id=?', (user_id,)).fetchone()['profile'])
+    if not dish['is_open'] or not eligible(profile, dish): raise HTTPException(422, 'Dish is unavailable or violates dietary restrictions')
+    validate_cart_eta(profile, dish, body.max_eta)
+    old = db.execute('SELECT quantity FROM cart_items WHERE user_id=? AND dish_id=?', (user_id, body.dish_id)).fetchone()
+    quantity = (old['quantity'] if old else 0) + body.qty
+    if quantity > 20: raise HTTPException(422, 'Maximum quantity is 20')
+    db.execute('INSERT INTO cart_items VALUES (?,?,?) ON CONFLICT(user_id,dish_id) DO UPDATE SET quantity=excluded.quantity', (user_id,body.dish_id,quantity))
+    return finish_change(db, user_id, body.max_total)
 
 @router.put('/api/cart/{dish_id}')
 def set_quantity(dish_id: str, body: Quantity, user=Depends(current_user)):

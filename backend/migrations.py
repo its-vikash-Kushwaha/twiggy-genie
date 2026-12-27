@@ -55,6 +55,14 @@ CREATE INDEX IF NOT EXISTS idx_confirmations_user ON confirmations(user_id);
 CREATE INDEX IF NOT EXISTS idx_group_orders_owner ON group_orders(owner_id);
 CREATE INDEX IF NOT EXISTS idx_group_orders_expiry ON group_orders(expires_at);
     """),
+    (3, """
+CREATE TABLE IF NOT EXISTS genie_choices (
+    user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+);
+    """),
 )
 
 

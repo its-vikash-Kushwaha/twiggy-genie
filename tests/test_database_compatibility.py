@@ -45,7 +45,7 @@ class ExistingDatabaseTest(unittest.TestCase):
                 with closing(database.connect()) as db:
                     self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
                     self.assertEqual(db.execute('SELECT snapshot FROM confirmations WHERE id=?', ('existing-confirmation',)).fetchone()['snapshot'], 'saved snapshot')
-                    self.assertEqual([row['version'] for row in db.execute('SELECT version FROM schema_migrations ORDER BY version')], [1, 2])
+                    self.assertEqual([row['version'] for row in db.execute('SELECT version FROM schema_migrations ORDER BY version')], [1, 2, 3])
                     self.assertIn('idx_confirmations_user', {row['name'] for row in db.execute('PRAGMA index_list(confirmations)')})
         finally:
             database.DB_PATH = previous

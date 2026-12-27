@@ -97,6 +97,47 @@ class ApiTest(unittest.TestCase):
         self.assertIn('Preview order', reply.text)
         self.assertEqual(self.client.post('/api/genie/approve', headers=headers, json={'action':'yes'}).status_code, 409)
 
+    def test_interactive_genie_choice_requires_selection_and_separate_checkout(self):
+        headers = self.headers(self.token(city='Bengaluru', diet='veg', allergens=['tree nuts']))
+        other = self.headers(self.token())
+        response = self.client.post('/api/genie/chat', headers=headers,
+                                    json={'message':'A dessert under ₹150', 'interactive':True})
+        event = next(part for part in response.text.split('\n\n') if part.startswith('event: choices\n'))
+        choices = json.loads(event.split('\ndata: ', 1)[1])
+        self.assertIn('event: done', response.text)
+        self.assertNotIn('event: cart', response.text)
+        self.assertEqual(self.client.get('/api/cart', headers=headers).json()['items'], [])
+        dish = choices['options'][0]
+        self.assertLess(dish['price'], 150)
+        self.assertTrue({'restaurant', 'eta', 'spice_level', 'allergens'} <= dish.keys())
+        path = '/api/genie/select'
+        selection = {'selection_id':choices['selection_id'], 'dish_id':dish['id']}
+        self.assertEqual(self.client.post(path, headers=other, json=selection).status_code, 409)
+        self.assertEqual(self.client.post(path, headers=headers, json={**selection, 'dish_id':'not-offered'}).status_code, 422)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            statuses = list(pool.map(lambda _: self.client.post(path, headers=headers, json=selection).status_code, range(2)))
+        self.assertEqual(sorted(statuses), [200,409])
+        cart = self.client.get('/api/cart', headers=headers).json()
+        self.assertEqual([(item['dish_id'],item['qty']) for item in cart['items']], [(dish['id'],1)])
+        self.assertEqual(self.client.post('/api/genie/approve', headers=headers, json={'action':'yes'}).status_code, 409)
+
+    def test_interactive_genie_rechecks_cart_limit_and_choice_expiry(self):
+        from backend import cart_budget
+        headers = self.headers(self.token(city='Bengaluru', diet='veg'))
+        reply = self.client.post('/api/genie/chat', headers=headers,
+                                 json={'message':'A dessert under ₹150', 'interactive':True})
+        event = next(part for part in reply.text.split('\n\n') if part.startswith('event: choices\n'))
+        choices = json.loads(event.split('\ndata: ', 1)[1])
+        selection = {'selection_id':choices['selection_id'], 'dish_id':choices['options'][0]['id']}
+        user_id = self.client.get('/api/me', headers=headers).json()['id']
+        cart_budget.change_limit(user_id, 0)
+        self.assertEqual(self.client.post('/api/genie/select', headers=headers, json=selection).status_code, 422)
+        with closing(database.connect()) as db, db:
+            db.execute('UPDATE genie_choices SET expires_at=? WHERE user_id=?',
+                       ((datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat(), user_id))
+        self.assertEqual(self.client.post('/api/genie/select', headers=headers, json=selection).status_code, 409)
+        self.assertEqual(self.client.get('/api/cart', headers=headers).json()['items'], [])
+
     def test_auth_and_profile(self):
         self.assertEqual(self.client.get('/api/cart').status_code, 401)
         signup_profile = {'city':'Pune','address':'12 Main St','diet':'jain','allergens':['peanuts','dairy'],'budget':450}

@@ -93,6 +93,8 @@ The local catalogue follow-up completed all 25 sample intents with **20 clean ou
 
 ## Feature status and deployment
 
+In Genie chat, try **A dessert under ₹150** to compare verified catalogue choices by restaurant, price, listed allergens, and estimated delivery time when coordinates are available. Select **Add to cart** on one dish, then use **Review order** in chat to open the checkout preview. Selecting a dish and approving checkout are separate steps. Orders above ₹2,000 still need a second approval.
+
 Dataset-backed search and menus, profiles, per-user carts, authenticated MCP, confirmation-bound orders, simulated order status, and Genie chat are implemented. The UI streams tool progress and renders the final answer from successful tool results. It provides tool traces, cart editing, and a separate high-total confirmation. Signup saves the chosen city, address, diet, allergens, and budget. ETA uses a straight-line estimate and requires profile coordinates. Menu eligibility uses catalogue allergen metadata, which may be incomplete. Restaurant descriptions are omitted from MCP results, and other catalogue text remains untrusted.
 
 An explicit chat budget such as “under ₹350” stays with the current cart across turns. Try “set cart budget to ₹500” to change it or “clear cart budget” to remove it. Checkout clears the limit. The backend enforces it on cart additions, quantity increases, swaps, group transfers, previews, and placement. Users can still reduce quantities if a newly lowered budget leaves the existing cart over the limit. API and MCP mutations accept an optional `max_total` for that call, which may tighten the active cap. The saved profile budget remains advisory.
