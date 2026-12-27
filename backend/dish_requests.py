@@ -29,6 +29,13 @@ _UNSPECIFIED = re.compile(
     r'(?:\s+(?:good|nice|tasty|to eat|for (?:breakfast|lunch|dinner)))?',
     re.I,
 )
+_GENERAL_SUGGESTION = re.compile(
+    r'(?:(?:any |show me |give me )?(?:(?:dish|food|meal) )?(?:suggestions?|recommendations?)'
+    r'|what do you recommend|(?:please )?(?:suggest|recommend)(?: me)?'
+    r'(?: (?:some|a|one))?(?: (?:good|nice|tasty))?'
+    r'(?: (?:dishes?|meals?|food|options?|something(?: good| nice| to eat)?))?(?: please)?)',
+    re.I,
+)
 ETA_PHRASE = re.compile(r'\b(?:arrives? in|within|under|delivery in)\s+(\d{1,4})\s*(?:minutes?|mins?)\b', re.I)
 
 
@@ -40,6 +47,12 @@ class DishRequest:
 
 def needs_clarification(message):
     return bool(_UNSPECIFIED.fullmatch(message.strip().rstrip('.!?')))
+
+
+def asks_for_suggestions(message):
+    text = ETA_PHRASE.sub('', message)
+    text = BUDGET_PHRASE.sub('', text).strip(' ,.!?')
+    return bool(_GENERAL_SUGGESTION.fullmatch(text))
 
 
 def parse(message):

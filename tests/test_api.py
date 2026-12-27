@@ -138,6 +138,23 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.client.post('/api/genie/select', headers=headers, json=selection).status_code, 409)
         self.assertEqual(self.client.get('/api/cart', headers=headers).json()['items'], [])
 
+    def test_interactive_general_suggestions_work_without_gemini(self):
+        headers = self.headers(self.token(city='Bengaluru', diet='veg', allergens=['peanuts'], budget=300))
+        with patch('backend.genie.config.gemini_api_key', return_value=None):
+            for message in ('suggest', 'suggest me some good food', 'Suggest dishes under ₹250'):
+                with self.subTest(message=message):
+                    response = self.client.post('/api/genie/chat', headers=headers,
+                                                json={'message':message, 'interactive':True})
+                    event = next(part for part in response.text.split('\n\n') if part.startswith('event: choices\n'))
+                    options = json.loads(event.split('\ndata: ', 1)[1])['options']
+                    self.assertTrue(options)
+                    for dish in options:
+                        self.assertLessEqual(dish['price'], 249.99 if '250' in message else 300)
+                        self.assertFalse({'peanut', 'peanuts'}.intersection(dish['allergens']))
+                    self.assertNotIn('event: usage', response.text)
+                    self.assertNotIn('event: cart', response.text)
+        self.assertEqual(self.client.get('/api/cart', headers=headers).json()['items'], [])
+
     def test_auth_and_profile(self):
         self.assertEqual(self.client.get('/api/cart').status_code, 401)
         signup_profile = {'city':'Pune','address':'12 Main St','diet':'jain','allergens':['peanuts','dairy'],'budget':450}

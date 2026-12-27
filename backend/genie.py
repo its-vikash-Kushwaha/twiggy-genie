@@ -193,6 +193,11 @@ async def stream_dish_lookup(user_id, authorization, message, profile, request, 
             f'I found no eligible dishes matching that restaurant name in {profile["city"]}. '
             'Would you like to check another restaurant?'
         )
+    elif interactive and limit is not None and not matches['dishes']:
+        reply = (
+            f'I didn’t find an eligible dish in the menus checked with ₹{remaining:,.2f} left for this cart.'
+            ' Would you like to change the budget or look for something else?'
+        )
     elif request.quantity is not None and not matches['dishes']:
         deadline_text = f' and an estimated ETA of at most {max_eta} minutes' if max_eta is not None else ''
         reply = (
@@ -278,6 +283,10 @@ async def stream_chat(user_id, authorization, message, profile, *, persist_budge
             yield event('done', {})
             return
         dish_request = dish_requests.parse(constraints) if persist_budget else None
+        if interactive and dish_request is None and dish_requests.asks_for_suggestions(constraints):
+            dish_request = dish_requests.DishRequest({})
+            if budget is None:
+                budget = profile['budget']
         if dish_request is not None:
             async for update in stream_dish_lookup(user_id, authorization, message, profile, dish_request, budget, max_eta, interactive=interactive):
                 yield update
